@@ -78,7 +78,7 @@ export default async function HomePage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       {/* HERO */}
-      <section className="relative overflow-hidden pt-16 pb-28 md:pt-24 md:pb-36">
+      <section className="relative overflow-hidden pt-8 pb-28 md:pt-14 md:pb-36">
         {/* Background effects */}
         <div
           aria-hidden="true"
@@ -94,15 +94,7 @@ export default async function HomePage() {
         />
 
         <div className="container relative">
-          <div className="mx-auto max-w-4xl text-center space-y-8">
-            {/* Pill badge */}
-            <div className="inline-flex items-center gap-2 rounded-full border bg-card/60 backdrop-blur-sm px-4 py-1.5 text-xs font-medium">
-              <Sparkles className="h-3.5 w-3.5 text-primary" />
-              <span className="text-muted-foreground">
-                Comité des Étudiants de Polytechnique
-              </span>
-            </div>
-
+          <div className="mx-auto max-w-4xl text-center space-y-4">
             {/* Main heading */}
             <div className="space-y-4">
               <h1 className="text-4xl font-bold tracking-tight sm:text-5xl lg:text-7xl">
@@ -137,7 +129,7 @@ export default async function HomePage() {
                 asChild
                 variant="outline"
                 size="lg"
-                className="bg-card/80 backdrop-blur-sm"
+                className="bg-card/80 backdrop-blur-sm hidden md:inline-flex"
               >
                 <Link href="/articles">Lire les articles</Link>
               </Button>
@@ -145,7 +137,7 @@ export default async function HomePage() {
                 asChild
                 variant="ghost"
                 size="lg"
-                className="text-muted-foreground hover:text-foreground"
+                className="text-muted-foreground hover:text-foreground hidden md:inline-flex"
               >
                 <Link href="/profil/projets/new">
                   <Plus className="h-4 w-4 mr-1.5" />
@@ -157,10 +149,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ═══════════════════════════════════════════════════════════
-          SECTION UNIFIÉE — Métriques + Vitrine projets
-          Carte flottante qui chevauche le bas du hero
-         ═══════════════════════════════════════════════════════════ */}
+
       <div className="container relative z-10 -mt-16 md:-mt-20">
         <div className="mx-auto max-w-5xl overflow-hidden rounded-2xl border bg-card shadow-xl shadow-black/5 dark:shadow-black/30 backdrop-blur-md">
           {/* ── Rangée de métriques ── */}
@@ -236,7 +225,7 @@ export default async function HomePage() {
               À la une
             </div>
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-              Actualités du comité
+              Actualités
             </h2>
             <p className="max-w-xl text-sm text-muted-foreground">
               Les dernières publications et innovations de la communauté.
