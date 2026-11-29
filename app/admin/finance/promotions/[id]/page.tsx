@@ -34,18 +34,7 @@ export default async function PromotionDetailPage({
         <p className="text-sm text-muted-foreground">{promotion.academicYear}</p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Ajouter un département</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form action={createDepartment} className="flex gap-2">
-            <input type="hidden" name="promotionId" value={promotion.id} />
-            <Input name="name" placeholder="Génie Civil, Informatique…" required />
-            <Button type="submit">Ajouter</Button>
-          </form>
-        </CardContent>
-      </Card>
+      
 
       <div className="space-y-4">
         {promotion.departments.length === 0 && (
@@ -66,6 +55,19 @@ export default async function PromotionDetailPage({
           />
         ))}
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Ajouter un département</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form action={createDepartment} className="flex gap-2">
+            <input type="hidden" name="promotionId" value={promotion.id} />
+            <Input name="name" placeholder="Génie Civil, Informatique…" required />
+            <Button type="submit">Ajouter</Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }

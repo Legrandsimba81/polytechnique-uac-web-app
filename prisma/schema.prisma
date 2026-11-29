@@ -2,10 +2,10 @@ generator client {
   provider = "prisma-client-js"
 }
 
-//datasource db {
+// datasource db {
 //  provider = "postgresql"
 //  url      = env("DATABASE_URL")
-//}
+// }
 
 // production 
 datasource db {
@@ -268,7 +268,55 @@ model SitePage {
   updatedAt DateTime @updatedAt
 }
 
+model SiteSettings {
+  id String @id @default("singleton")
+
+  siteName        String  @default("Comité des Étudiants — Polytechnique")
+  siteShortName   String  @default("Comité Poly")
+  siteDescription String?
+  logoUrl         String?
+  faviconUrl      String?
+
+  contactEmail String?
+  contactPhone String?
+  contactAddress String?
+  contactCity    String?
+  contactHours   String?
+
+  facebookUrl  String?
+  instagramUrl String?
+  whatsappUrl  String?
+  twitterUrl   String?
+  linkedinUrl  String?
+  youtubeUrl   String?
+
+  bulkEmailsEnabled Boolean @default(true)
+
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+}
+
 // ═══════════════════ FINANCE ═══════════════════
+
+enum AcademicYearStatus {
+  ACTIVE
+  CLOSED
+}
+
+model AcademicYear {
+  id       String             @id @default(cuid())
+  label    String             @unique     // ex: "2025-2026"
+  status   AcademicYearStatus @default(ACTIVE)
+  closedAt DateTime?
+
+  months   Month[]
+  expenses Expense[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+}
 
 enum ContributionFrequency {
   WEEKLY
@@ -343,10 +391,13 @@ model Month {
   closedAt DateTime?
 
   contributions Contribution[]
+  academicYearId String
+  academicYear   AcademicYear? @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([academicYearId])
   @@unique([year, month])
 }
 
@@ -410,9 +461,13 @@ model Expense {
   createdById String?
   createdBy   User?    @relation("ExpenseAuthor", fields: [createdById], references: [id], onDelete: SetNull)
 
+  academicYearId String
+  academicYear   AcademicYear? @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([academicYearId])
   @@index([date])
 }
 

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Badge } from "@/components/ui/badge";
-import { Heart, MessageSquare } from "lucide-react";
-
+import { Button } from "@/components/ui/button";
+import { Heart, MessageSquare, Archive } from "lucide-react";
 
 export const metadata = { title: "Articles" };
 export const dynamic = "force-dynamic";
@@ -20,7 +20,17 @@ export default async function ArticlesPage() {
 
   return (
     <div className="container py-12 space-y-8">
-      <h1 className="text-3xl font-bold">Articles</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold">Articles</h1>
+        <Button asChild variant="outline" size="sm">
+          <Link 
+          href="/archives?section=articles"
+          >
+            <Archive className="h-4 w-4 mr-1" />
+            Archives
+          </Link>
+        </Button>
+      </div>
 
       {articles.length === 0 && (
         <p className="text-muted-foreground">Aucun article publié.</p>

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Heart } from "lucide-react";
-import { toggleProjectLike } from "@/app/mon-espace/projets/actions";
+import { toggleProjectLike } from "@/app/profil/projets/actions";
 import { cn } from "@/lib/utils";
 
 export function ProjectLikeButton({

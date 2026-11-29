@@ -8,6 +8,9 @@ import path from "path";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { slugify, uniqueProjectSlug } from "@/lib/slug";
+import { after } from "next/server";
+import { notifyUsersAboutProject } from "@/lib/notifications";
+import { DEPARTMENT_LABEL, PROJECT_TYPE_LABEL } from "@/lib/innovations";
 
 const STUDENT_ROLES: any = ["STUDENT", "ADMIN", "SUPER_ADMIN"];
 
@@ -20,7 +23,11 @@ async function requireStudent() {
   return user;
 }
 
-async function uploadProjectImage(file: File, projectId: string, prefix: string): Promise<string | null> {
+async function uploadProjectImage(
+  file: File,
+  projectId: string,
+  prefix: string
+): Promise<string | null> {
   if (!file || file.size === 0) return null;
   const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
   if (!allowed.includes(file.type)) throw new Error("Format d'image non supporté.");
@@ -41,7 +48,7 @@ const projectSchema = z.object({
   department: z.enum(["GENIE_INFORMATIQUE", "ARCHITECTURE", "GENIE_CIVIL", "GENIE_ELECTRIQUE"]),
   projectType: z.string().min(1),
   tags: z.string().optional(),
-  metadata: z.string().optional(), // JSON stringifié
+  metadata: z.string().optional(),
   githubUrl: z.string().url().optional().or(z.literal("")),
   websiteUrl: z.string().url().optional().or(z.literal("")),
   demoUrl: z.string().url().optional().or(z.literal("")),
@@ -52,7 +59,6 @@ function parseMetadata(raw: string | undefined): Record<string, any> {
   if (!raw) return {};
   try {
     const obj = JSON.parse(raw);
-    // nettoie les valeurs vides
     return Object.fromEntries(
       Object.entries(obj).filter(([, v]) => v !== "" && v !== null && v !== undefined)
     );
@@ -64,6 +70,40 @@ function parseMetadata(raw: string | undefined): Record<string, any> {
 function parseTags(raw: string | undefined): string[] {
   if (!raw) return [];
   return raw.split(",").map((t) => t.trim()).filter(Boolean);
+}
+
+/**
+ * Envoie la notification email en arrière-plan.
+ * Re-fetch le projet pour avoir coverImage à jour.
+ */
+function scheduleProjectNotification(
+  projectId: string,
+  authorId: string,
+  authorName: string
+) {
+  after(async () => {
+    try {
+      const full = await prisma.project.findUnique({ where: { id: projectId } });
+      if (!full) return;
+
+      await notifyUsersAboutProject(
+        {
+          title: full.title,
+          slug: full.slug,
+          excerpt: full.excerpt,
+          coverImage: full.coverImage,
+          departmentLabel: DEPARTMENT_LABEL[full.department],
+          projectTypeLabel:
+            PROJECT_TYPE_LABEL[full.department]?.[full.projectType] ??
+            full.projectType,
+          authorName,
+        },
+        authorId
+      );
+    } catch (err) {
+      console.error("[notify project] échec:", err);
+    }
+  });
 }
 
 export async function createProject(formData: FormData) {
@@ -132,8 +172,17 @@ export async function createProject(formData: FormData) {
     }
   }
 
+  // 📨 Notification email (projet publié immédiatement, après upload complet)
+  if (project.status === "PUBLISHED") {
+    scheduleProjectNotification(
+      project.id,
+      user.id,
+      user.name ?? "Étudiant"
+    );
+  }
+
   revalidatePath("/innovation");
-  revalidatePath("/mon-espace/projets");
+  revalidatePath("/profil");
   redirect(`/innovation/${slug}`);
 }
 
@@ -216,9 +265,12 @@ export async function updateProject(formData: FormData) {
     }
   }
 
+  // ⚠️ Pas de notification sur update : le projet est déjà publié
+  // (les projets n'ont pas de status DRAFT → PUBLISHED dans le formulaire)
+
   revalidatePath("/innovation");
   revalidatePath(`/innovation/${project.slug}`);
-  revalidatePath("/mon-espace/projets");
+  revalidatePath("/profil");
   redirect(`/innovation/${project.slug}`);
 }
 
@@ -231,8 +283,8 @@ export async function deleteOwnProject(id: string) {
   }
   await prisma.project.delete({ where: { id } });
   revalidatePath("/innovation");
-  revalidatePath("/mon-espace/projets");
-  redirect("/mon-espace/projets");
+  revalidatePath("/profil");
+  redirect("/profil");
 }
 
 // Likes

@@ -5,7 +5,7 @@ import { AlertCircle, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DEPARTMENT_LABEL } from "@/lib/innovations";
-import { createProject } from "@/app/mon-espace/projets/actions";
+import { createProject } from "@/app/profil/projets/actions";
 
 type Department =
   | "GENIE_INFORMATIQUE"

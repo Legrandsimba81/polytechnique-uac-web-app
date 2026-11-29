@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button"; // ← ajouté
 import {
   Card,
   CardContent,
@@ -14,15 +15,16 @@ import {
   ArrowUpRight,
   Compass,
   FileText,
-  FolderGit2,
   LayoutDashboard,
   Mail,
   Phone,
+  Pencil, // ← ajouté
   Plus,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { ProfileForms } from "./profile-forms";
+import { DEPARTMENT_LABEL } from "@/lib/innovations"; // ← ajouté
 
 export const metadata = {
   title: "Mon profil | Espace Étudiant",
@@ -35,7 +37,7 @@ export default async function UserProfilePage() {
   const userId = (session?.user as any)?.id;
 
   if (!userId) {
-    redirect("/login?callbackUrl=/mon-espace/profil");
+    redirect("/login?callbackUrl=/profil");
   }
 
   const user = await prisma.user.findUnique({
@@ -74,20 +76,27 @@ export default async function UserProfilePage() {
   const totalLikes = user._count.projectLikes + user._count.articleLikes;
   const isAdmin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
   const isFinance = isAdmin || user.role === "FINANCE";
+  const canPublishProject = ["STUDENT", "ADMIN", "SUPER_ADMIN"].includes(
+    user.role
+  );
+
+  const projects = await prisma.project.findMany({
+    where: { authorId: user.id },
+    orderBy: { updatedAt: "desc" },
+    include: { _count: { select: { likes: true, comments: true } } },
+  });
 
   const quickLinks = [
-    {
-      title: "Publier un projet",
-      description: "Soumettre un prototype ou une réalisation",
-      href: "/mon-espace/projets/new",
-      icon: Plus,
-    },
-    {
-      title: "Mon espace",
-      description: "Suivre mes projets et activités",
-      href: "/mon-espace",
-      icon: FolderGit2,
-    },
+    ...(canPublishProject
+      ? [
+          {
+            title: "Publier un projet",
+            description: "Soumettre un prototype ou une réalisation",
+            href: "/profil/projets/new",
+            icon: Plus,
+          },
+        ]
+      : []),
     {
       title: "Explorer l'innovation",
       description: "Voir les projets de la faculté",
@@ -123,8 +132,8 @@ export default async function UserProfilePage() {
   ];
 
   return (
-    <div className="container py-10 md:py-14 space-y-8">
-      {/* En-tête de profil */}
+    <div className="container py-10 md:py-14 space-y-10">
+      {/* ═══ EN-TÊTE PROFIL ═══ */}
       <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-background via-accent/25 to-accent/60 dark:from-[#0a0a0a] dark:via-[#121212] dark:to-[#182208] p-6 sm:p-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
@@ -206,7 +215,92 @@ export default async function UserProfilePage() {
         </div>
       </div>
 
-      {/* Grille principale : Formulaires + Liens rapides */}
+      {/* ═══ SECTION PROJETS ═══ */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-bold">Mes projets</h2>
+          {canPublishProject && (
+            <Button asChild>
+              <Link href="/profil/projets/new">
+                <Plus className="h-4 w-4 mr-1" />
+                Nouveau projet
+              </Link>
+            </Button>
+          )}
+        </div>
+
+        {projects.length === 0 && (
+          <div className="rounded-xl border p-12 text-center space-y-3">
+            <p className="text-lg font-medium">Aucun projet publié</p>
+            <p className="text-sm text-muted-foreground">
+              Publiez votre premier projet pour le partager avec la communauté.
+            </p>
+            {canPublishProject && (
+              <Button asChild>
+                <Link href="/profil/projets/new">
+                  Créer mon premier projet
+                </Link>
+              </Button>
+            )}
+          </div>
+        )}
+
+        {projects.length > 0 && (
+          <div className="rounded-lg border divide-y">
+            {projects.map((p) => {
+              // Redirige vers la bonne URL selon le statut
+              const detailHref =
+                p.status === "ARCHIVED"
+                  ? `/archives/projets/${p.slug}`
+                  : `/innovation/${p.slug}`;
+
+              return (
+                <div
+                  key={p.id}
+                  className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      href={detailHref}
+                      className="font-medium hover:text-primary truncate block"
+                    >
+                      {p.title}
+                    </Link>
+                    <p className="text-xs text-muted-foreground">
+                      {DEPARTMENT_LABEL[p.department]} · {p._count.likes} likes ·{" "}
+                      {p._count.comments} commentaires
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      variant={
+                        p.status === "PUBLISHED" ? "default" : "secondary"
+                      }
+                    >
+                      {p.status === "PUBLISHED"
+                        ? "Publié"
+                        : p.status === "ARCHIVED"
+                        ? "Archivé"
+                        : "Brouillon"}
+                    </Badge>
+                    {/* Modifier : uniquement si pas archivé (immutable) */}
+                    {p.status !== "ARCHIVED" && (
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={`/profil/projets/${p.id}/edit`}>
+                          <Pencil className="h-3.5 w-3.5 mr-1" />
+                          Modifier
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* ═══ SECTION FORMULAIRES + LIENS RAPIDES ═══ */}
       <div className="grid gap-8 lg:grid-cols-3 items-start">
         <div className="lg:col-span-2">
           <ProfileForms

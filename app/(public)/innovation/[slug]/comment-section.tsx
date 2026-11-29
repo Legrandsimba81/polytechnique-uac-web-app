@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { addProjectComment, deleteProjectComment } from "@/app/mon-espace/projets/actions";
+import { addProjectComment, deleteProjectComment } from "@/app/profil/projets/actions";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { Trash2 } from "lucide-react";

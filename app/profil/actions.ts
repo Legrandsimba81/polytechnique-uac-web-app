@@ -94,8 +94,7 @@ export async function updateUserProfile(
     },
   });
 
-  revalidatePath("/mon-espace");
-  revalidatePath("/mon-espace/profil");
+  revalidatePath("/profil");
 
   return {
     ok: true,

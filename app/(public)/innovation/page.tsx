@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/auth";
 import { ProjectCard } from "@/components/project/project-card";
 import { InnovationFilters } from "./filters";
 import type { ProjectDepartment } from "@/lib/innovations";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus, Archive } from "lucide-react";
 
 export const metadata = { title: "Innovation" };
 export const dynamic = "force-dynamic";
@@ -19,6 +20,10 @@ export default async function InnovationPage({
     sort?: string;
   }>;
 }) {
+  const session = await auth();
+  const role = (session?.user as { role?: string } | undefined)?.role;
+  const canPublishProject = role !== "USER" && Boolean(session?.user);
+
   const { q, dept, type, sort } = await searchParams;
 
   const where: any = { status: "PUBLISHED" };
@@ -56,13 +61,23 @@ export default async function InnovationPage({
             Découvrez les projets des étudiants de la Faculté de Polytechnique
           </p>
         </div>
-        {/* Bouton visible pour TOUS — la page cible redirige vers /login si non connecté */}
-        <Button asChild>
-          <Link href="/mon-espace/projets/new">
-            <Plus className="h-4 w-4 mr-1" />
-            Publier un projet
-          </Link>
-        </Button>
+
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link href="/archives?section=projets">
+              <Archive className="h-4 w-4 mr-1" />
+              Archives
+            </Link>
+          </Button>
+          {canPublishProject && (
+            <Button asChild>
+              <Link href="/profil/projets/new">
+                <Plus className="h-4 w-4 mr-1" />
+                Publier un projet
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
 
       <InnovationFilters

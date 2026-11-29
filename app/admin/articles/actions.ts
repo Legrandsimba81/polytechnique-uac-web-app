@@ -8,6 +8,8 @@ import path from "path";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth-guard";
 import { slugify } from "@/lib/slug";
+import { after } from "next/server";
+import { notifyUsersAboutArticle } from "@/lib/notifications";
 
 const ROLES: any = ["ADMIN", "SUPER_ADMIN"];
 
@@ -49,6 +51,39 @@ const articleSchema = z.object({
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]),
 });
 
+/**
+ * Envoie la notification email en arrière-plan.
+ * Re-fetch l'article pour avoir coverImage + category à jour.
+ */
+function scheduleArticleNotification(articleId: string, excludeUserId: string) {
+  after(async () => {
+    try {
+      const full = await prisma.article.findUnique({
+        where: { id: articleId },
+        include: {
+          category: true,
+          author: { select: { name: true } },
+        },
+      });
+      if (!full) return;
+
+      await notifyUsersAboutArticle(
+        {
+          title: full.title,
+          slug: full.slug,
+          excerpt: full.excerpt,
+          coverImage: full.coverImage,
+          categoryName: full.category?.name ?? null,
+          authorName: full.author.name ?? "Comité",
+        },
+        excludeUserId
+      );
+    } catch (err) {
+      console.error("[notify article] échec:", err);
+    }
+  });
+}
+
 export async function createArticle(formData: FormData) {
   const { session } = await requireRole(ROLES);
   const userId = (session.user as any).id;
@@ -62,7 +97,6 @@ export async function createArticle(formData: FormData) {
     status: formData.get("status"),
   });
 
-  // Unicité du slug
   const exists = await prisma.article.findUnique({ where: { slug: parsed.slug } });
   if (exists) throw new Error(`Le slug "${parsed.slug}" est déjà utilisé.`);
 
@@ -104,13 +138,20 @@ export async function createArticle(formData: FormData) {
     }
   }
 
+  // 📨 Notification email si publié (après upload complet)
+  if (parsed.status === "PUBLISHED") {
+    scheduleArticleNotification(article.id, userId);
+  }
+
   revalidatePath("/admin/articles");
   revalidatePath("/articles");
   redirect("/admin/articles");
 }
 
 export async function updateArticle(formData: FormData) {
-  await requireRole(ROLES);
+  const { session } = await requireRole(ROLES);
+  const userId = (session.user as any)?.id;
+
   const id = String(formData.get("id"));
 
   const parsed = articleSchema.parse({
@@ -124,6 +165,10 @@ export async function updateArticle(formData: FormData) {
 
   const current = await prisma.article.findUnique({ where: { id } });
   if (!current) throw new Error("Article introuvable");
+
+  // 🔍 Détecte le passage vers PUBLISHED (pour éviter les doublons d'envoi)
+  const justPublished =
+    parsed.status === "PUBLISHED" && current.status !== "PUBLISHED";
 
   await prisma.article.update({
     where: { id },
@@ -176,6 +221,11 @@ export async function updateArticle(formData: FormData) {
       });
       order++;
     }
+  }
+
+  // 📨 Notification email si passage DRAFT/ARCHIVED → PUBLISHED
+  if (justPublished && userId) {
+    scheduleArticleNotification(id, userId);
   }
 
   revalidatePath("/admin/articles");

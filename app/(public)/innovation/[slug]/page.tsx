@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { MetadataDisplay } from "@/components/project/metadata-display";
 import { SitePreview } from "@/components/project/site-preview";
+import { BackButton } from "@/components/ui/back-button";
 import {
   DEPARTMENT_LABEL,
   DEPARTMENT_COLOR,
@@ -116,7 +117,7 @@ export default async function ProjectDetailPage({
   const projectUrl = `${BASE_URL}/innovation/${project.slug}`;
 
   return (
-    <div className="container py-12">
+    <div className="container py-5 ">
       <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
         <article className="space-y-6 min-w-0">
           {project.status !== "PUBLISHED" && (
@@ -126,6 +127,16 @@ export default async function ProjectDetailPage({
               visible uniquement par l'auteur et les admins.
             </div>
           )}
+
+          
+      <div className="flex items-center justify-between gap-4">
+        <BackButton
+          fallbackHref="/innovation"
+          label="Mes projets"
+          variant="outline"
+        />
+      </div>
+      
 
           {project.coverImage && (
             <img
@@ -159,7 +170,7 @@ export default async function ProjectDetailPage({
               {canEdit && (
                 <div className="ml-auto flex gap-2">
                   <Button asChild size="sm" variant="outline">
-                    <Link href={`/mon-espace/projets/${project.id}/edit`}>
+                    <Link href={`/profil/projets/${project.id}/edit`}>
                       <Pencil className="h-3.5 w-3.5 mr-1" /> Modifier
                     </Link>
                   </Button>

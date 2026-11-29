@@ -38,12 +38,26 @@ async function main() {
   });
   console.log("✅ User simba prêt");
 
+  // Créer la première année académique si aucune n'existe
+  const existingYear = await prisma.academicYear.findFirst();
+  if (!existingYear) {
+    const currentYear = new Date().getFullYear();
+    const label =
+      new Date().getMonth() >= 8
+        ? `${currentYear}-${currentYear + 1}`
+        : `${currentYear - 1}-${currentYear}`;
+    await prisma.academicYear.create({
+      data: { label, status: "ACTIVE" },
+    });
+    console.log(`✅ Année académique initiale : ${label}`);
+  }
+
   const passwordAdmin = await bcrypt.hash("Admin1234!", 12);
   await prisma.user.upsert({
     where: { email: "admin@gmail.com" },
     update: {},
     create: {
-      name: "Legrand Simba",
+      name: "Adminstrateur",
       email: "admin@gmail.com",
       phone: "+243000000450",
       passwordHash: passwordAdmin,

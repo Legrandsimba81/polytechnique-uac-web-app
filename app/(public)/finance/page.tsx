@@ -1,8 +1,12 @@
 import { prisma } from "@/lib/prisma";
+import { getActiveYearOrNull } from "@/lib/academic-year";
 import { FinanceCharts } from "./finance-charts";
 import { StudentsList } from "./students-list";
+import { Filter, Archive, AlertTriangle, Calendar } from "lucide-react";
+import Link from "next/link";
 
 export const metadata = { title: "Finance" };
+export const dynamic = "force-dynamic";
 
 export default async function FinancePage({
   searchParams,
@@ -11,7 +15,41 @@ export default async function FinancePage({
 }) {
   const { monthId, promotionId } = await searchParams;
 
+  const activeYear = await getActiveYearOrNull();
+
+  // Aucune année active → message clair
+  if (!activeYear) {
+    return (
+      <div className="container py-12 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-3xl font-bold">Finance</h1>
+          <Link
+            href="/archives?section=annees"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input bg-background px-3.5 text-sm font-medium shadow-2xs transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            <Archive className="h-4 w-4" />
+            <span>Archives</span>
+          </Link>
+        </div>
+        <div className="rounded-xl border border-orange-500/30 bg-orange-500/5 p-4">
+          <div className="flex items-center gap-2 text-orange-700 dark:text-orange-400">
+            <AlertTriangle className="h-5 w-5" />
+            <p className="text-sm font-medium">
+              Aucune année académique active pour le moment.
+            </p>
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">
+            Les données financières de l'année en cours apparaîtront dès
+            l'ouverture de la nouvelle année académique.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Mois UNIQUEMENT de l'année active
   const months = await prisma.month.findMany({
+    where: { academicYearId: activeYear.id },
     orderBy: [{ year: "asc" }, { month: "asc" }],
     include: {
       contributions: {
@@ -22,19 +60,46 @@ export default async function FinancePage({
 
   if (months.length === 0) {
     return (
-      <div className="container py-12">
-        <h1 className="text-3xl font-bold">Finance</h1>
-        <p className="text-muted-foreground mt-4">Aucune donnée disponible.</p>
+      <div className="container py-12 space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-3xl font-bold tracking-tight">Finance</h1>
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                <Calendar className="h-3 w-3" />
+                {activeYear.label}
+              </span>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Aucun mois ouvert pour cette année académique.
+            </p>
+          </div>
+          <Link
+            href="/archives?section=annees"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input bg-background px-3.5 text-sm font-medium shadow-2xs transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            <Archive className="h-4 w-4" />
+            <span>Archives</span>
+          </Link>
+        </div>
+        <div className="rounded-xl border p-12 text-center space-y-2">
+          <p className="text-lg font-medium">Aucune donnée disponible</p>
+          <p className="text-sm text-muted-foreground">
+            Les mois et contributions de l'année {activeYear.label} n'ont pas
+            encore été créés.
+          </p>
+        </div>
       </div>
     );
   }
 
+  // ── Mois sélectionné (parmi ceux de l'année active)
   const selected =
     months.find((m) => m.id === monthId) ??
     months.find((m) => m.status === "OPEN") ??
     months[months.length - 1];
 
-  // ── Chart : évolution par mois
+  // ── Chart : évolution par mois (année active)
   const monthStats = months.map((m) => {
     const all = m.contributions.flatMap((c) => c.attributions);
     const due = all.reduce((s, a) => s + Number(a.amount), 0);
@@ -56,13 +121,20 @@ export default async function FinancePage({
     0
   );
 
-  // ── Vue globale tous mois + dépenses
+  // ── Vue globale ANNÉE ACTIVE + dépenses
   const [globalCollected, expensesSum, expenseList] = await Promise.all([
     prisma.studentContribution.aggregate({
       _sum: { paidAmount: true, amount: true },
+      where: {
+        contribution: { month: { academicYearId: activeYear.id } },
+      },
     }),
-    prisma.expense.aggregate({ _sum: { amount: true } }),
+    prisma.expense.aggregate({
+      _sum: { amount: true },
+      where: { academicYearId: activeYear.id },
+    }),
     prisma.expense.findMany({
+      where: { academicYearId: activeYear.id },
       orderBy: { date: "desc" },
       take: 20,
     }),
@@ -166,20 +238,52 @@ export default async function FinancePage({
 
   return (
     <div className="container py-12 space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold">Finance</h1>
-        <p className="text-muted-foreground mt-1">
-          Contributions étudiantes — transparence et suivi par mois
-        </p>
+      {/* Header avec badge année active */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-3xl font-bold tracking-tight">Finance</h1>
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <Calendar className="h-3 w-3" />
+              {activeYear.label}
+            </span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Gestion des contributions étudiantes, transparence budgétaire et
+            suivi mensuel par promotion.
+          </p>
+        </div>
+
+        <Link
+          href="/archives?section=annees"
+          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input bg-background px-3.5 text-sm font-medium shadow-2xs transition-colors hover:bg-accent hover:text-accent-foreground"
+        >
+          <Archive className="h-4 w-4" />
+          <span>Archives</span>
+        </Link>
       </div>
 
       {/* Sélecteur de mois */}
-      <form method="GET" className="flex items-center gap-2">
-        <label className="text-sm font-medium">Mois :</label>
+      <form
+        method="GET"
+        className="flex w-fit max-w-full flex-wrap items-center gap-2 rounded-lg border bg-card p-1.5 shadow-xs"
+      >
+        {currentPromotion?.id && (
+          <input type="hidden" name="promotionId" value={currentPromotion.id} />
+        )}
+
+        <label
+          htmlFor="monthId"
+          className="pl-2 text-sm font-medium text-muted-foreground"
+        >
+          Mois :
+        </label>
+
         <select
+          id="monthId"
           name="monthId"
           defaultValue={selected.id}
-          className="rounded-md border px-3 py-1.5 text-sm bg-background"
+          className="h-9 rounded-md border border-input bg-background px-3 py-1.5 text-sm font-medium shadow-2xs transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
         >
           {months.map((m) => (
             <option key={m.id} value={m.id}>
@@ -187,39 +291,18 @@ export default async function FinancePage({
             </option>
           ))}
         </select>
-        <button type="submit" className="text-sm underline">
-          Afficher
+
+        <button
+          type="submit"
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground shadow-2xs transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 cursor-pointer"
+        >
+          <Filter className="h-4 w-4" />
+          <span>Afficher</span>
         </button>
       </form>
 
-      {/* KPIs du mois */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border bg-card p-6">
-          <p className="text-sm text-muted-foreground">
-            Total dû ({selected.label})
-          </p>
-          <p className="text-3xl font-bold">{totalDue.toLocaleString("fr-FR")}</p>
-        </div>
-        <div className="rounded-xl border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total payé</p>
-          <p className="text-3xl font-bold text-primary">
-            {totalPaid.toLocaleString("fr-FR")}
-          </p>
-        </div>
-        <div className="rounded-xl border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Taux</p>
-          <p className="text-3xl font-bold">
-            {totalDue > 0 ? Math.round((totalPaid / totalDue) * 100) : 0}%
-          </p>
-        </div>
-      </div>
-
-      <FinanceCharts monthStats={monthStats} selected={selected.label} />
-
-      
-
       {/* Stats par promotion */}
-      <section className="space-y-4 pt-8 border-t">
+      <section className="space-y-4">
         <h2 className="text-xl font-semibold">
           Statistiques par promotion — {selected.label}
         </h2>
@@ -299,13 +382,24 @@ export default async function FinancePage({
             </p>
           </div>
 
-          <form method="GET" className="flex items-center gap-2">
+          <form
+            method="GET"
+            className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-1.5 shadow-xs"
+          >
             <input type="hidden" name="monthId" value={selected.id} />
-            <label className="text-sm font-medium">Promotion :</label>
+
+            <label
+              htmlFor="promotionId"
+              className="pl-2 text-sm font-medium text-muted-foreground"
+            >
+              Promotion :
+            </label>
+
             <select
+              id="promotionId"
               name="promotionId"
               defaultValue={currentPromotion?.id}
-              className="rounded-md border px-3 py-1.5 text-sm bg-background"
+              className="h-9 rounded-md border border-input bg-background px-3 py-1.5 text-sm font-medium shadow-2xs transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             >
               {promotions.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -313,8 +407,12 @@ export default async function FinancePage({
                 </option>
               ))}
             </select>
-            <button type="submit" className="text-sm underline">
-              Afficher
+            <button
+              type="submit"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground shadow-2xs transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 cursor-pointer"
+            >
+              <Filter className="h-4 w-4" />
+              <span>Afficher</span>
             </button>
           </form>
         </div>
@@ -328,12 +426,39 @@ export default async function FinancePage({
         )}
       </section>
 
-      {/* ── SECTION CAISSE GLOBALE + DÉPENSES ── */}
+      {/* KPIs du mois */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border bg-card p-6">
+          <p className="text-sm text-muted-foreground">
+            Total dû ({selected.label})
+          </p>
+          <p className="text-3xl font-bold">
+            {totalDue.toLocaleString("fr-FR")}
+          </p>
+        </div>
+        <div className="rounded-xl border bg-card p-6">
+          <p className="text-sm text-muted-foreground">Total payé</p>
+          <p className="text-3xl font-bold text-primary">
+            {totalPaid.toLocaleString("fr-FR")}
+          </p>
+        </div>
+        <div className="rounded-xl border bg-card p-6">
+          <p className="text-sm text-muted-foreground">Taux</p>
+          <p className="text-3xl font-bold">
+            {totalDue > 0 ? Math.round((totalPaid / totalDue) * 100) : 0}%
+          </p>
+        </div>
+      </div>
+
+      <FinanceCharts monthStats={monthStats} selected={selected.label} />
+
+      {/* Section caisse globale + dépenses (année active) */}
       <section className="space-y-6 pt-8 border-t">
         <div>
           <h2 className="text-2xl font-semibold">Gestion de la caisse</h2>
           <p className="text-sm text-muted-foreground">
-            Vue d'ensemble des finances du comité (tous mois confondus)
+            Vue d'ensemble des finances du comité pour l'année{" "}
+            <strong>{activeYear.label}</strong>
           </p>
         </div>
 
@@ -360,7 +485,9 @@ export default async function FinancePage({
             <p className="text-sm text-muted-foreground">Caisse disponible</p>
             <p
               className={`text-2xl font-bold ${
-                caisse >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"
+                caisse >= 0
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-destructive"
               }`}
             >
               {caisse.toLocaleString("fr-FR")}
@@ -368,7 +495,6 @@ export default async function FinancePage({
           </div>
         </div>
 
-        {/* Dernières dépenses */}
         {expenseList.length > 0 && (
           <div>
             <h3 className="text-lg font-semibold mb-3">
@@ -406,7 +532,7 @@ export default async function FinancePage({
 
         {expenseList.length === 0 && (
           <div className="rounded-lg border p-4 text-sm text-muted-foreground">
-            Aucune dépense enregistrée pour le moment.
+            Aucune dépense enregistrée pour cette année académique.
           </div>
         )}
       </section>

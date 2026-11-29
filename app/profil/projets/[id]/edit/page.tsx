@@ -16,7 +16,7 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
   });
   if (!project) notFound();
 
-  if (project.authorId !== user.id && !["ADMIN", "SUPER_ADMIN"].includes(user.role)) redirect("/mon-espace/projets");
+  if (project.authorId !== user.id && !["ADMIN", "SUPER_ADMIN"].includes(user.role)) redirect("/profil");
 
   return (
     <div className="container py-12 space-y-6">

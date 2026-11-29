@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { deleteOwnProject } from "@/app/mon-espace/projets/actions";
+import { deleteOwnProject } from "@/app/profil/projets/actions";
 
 export function DeleteOwnProjectButton({ id, label }: { id: string; label: string }) {
   const [pending, start] = useTransition();

@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { ROLE_LABEL, memberSortKey } from "@/lib/committee";
-import { Mail, Phone, MessageCircle } from "lucide-react";
+import { Mail, Phone, MessageCircle, Archive } from "lucide-react";
 
 export const metadata = { title: "Le Comité" };
 export const dynamic = "force-dynamic";
@@ -31,9 +33,17 @@ export default async function ComitePage() {
 
   if (!active) {
     return (
-      <div className="container py-12">
-        <h1 className="text-3xl font-bold">Le Comité</h1>
-        <p className="text-muted-foreground mt-4">
+      <div className="container py-12 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-3xl font-bold">Le Comité</h1>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/archives?section=comites">
+              <Archive className="h-4 w-4 mr-1" />
+              Archives
+            </Link>
+          </Button>
+        </div>
+        <p className="text-muted-foreground">
           Aucun comité actif pour le moment.
         </p>
       </div>
@@ -48,11 +58,19 @@ export default async function ComitePage() {
 
   return (
     <div className="container py-12 space-y-12">
-      <div>
-        <h1 className="text-3xl font-bold">Le Comité des Étudiants</h1>
-        <p className="text-muted-foreground mt-1">
-          {active.name} · Mandat {active.year}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold">Le Comité des Étudiants</h1>
+          <p className="text-muted-foreground mt-1">
+            {active.name} · Mandat {active.year}
+          </p>
+        </div>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/archives?section=comites">
+            <Archive className="h-4 w-4 mr-1" />
+            Voir les archives
+          </Link>
+        </Button>
       </div>
 
       {/* Bureau */}
@@ -91,18 +109,29 @@ export default async function ComitePage() {
         })}
       </section>
 
-      {/* Archives */}
+      {/* Aperçu archives */}
       {archived.length > 0 && (
         <section className="space-y-4 pt-8 border-t">
-          <h2 className="text-2xl font-semibold">Archives</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-2xl font-semibold">Anciens comités</h2>
+            <Button asChild variant="link" size="sm">
+              <Link href="/archives?section=comites">
+                Voir toutes les archives
+              </Link>
+            </Button>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {archived.map((c) => (
-              <div key={c.id} className="rounded-lg border bg-card p-4">
+            {archived.slice(0, 3).map((c) => (
+              <Link
+                key={c.id}
+                href={`/archives/comites/${c.id}`}
+                className="rounded-lg border bg-card p-4 hover:bg-accent transition"
+              >
                 <p className="font-medium">{c.name}</p>
                 <p className="text-sm text-muted-foreground">
                   Mandat {c.year} · {c._count.members} membres
                 </p>
-              </div>
+              </Link>
             ))}
           </div>
         </section>
@@ -129,7 +158,11 @@ function MemberCard({
 }) {
   return (
     <div className="rounded-lg border bg-card p-4 flex gap-3 items-start">
-      <Avatar name={member.fullName} src={member.photoUrl} size={compact ? 48 : 64} />
+      <Avatar
+        name={member.fullName}
+        src={member.photoUrl}
+        size={compact ? 48 : 64}
+      />
       <div className="min-w-0 flex-1">
         <p className="font-semibold">{member.fullName}</p>
         <Badge variant="secondary" className="mt-1 text-xs">

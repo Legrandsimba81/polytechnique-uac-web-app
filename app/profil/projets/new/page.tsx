@@ -34,7 +34,7 @@ export default async function NewProjectPage() {
           </p>
         </div>
         <Button asChild variant="outline">
-          <Link href="/mon-espace/projets">
+          <Link href="/profil">
             <ArrowLeft className="h-4 w-4 mr-1" />
             Retour à mes projets
           </Link>
@@ -56,7 +56,7 @@ export default async function NewProjectPage() {
           </p>
         </div>
         <Button asChild variant="outline" size="sm">
-          <Link href="/mon-espace/projets">
+          <Link href="/profil">
             <ArrowLeft className="h-4 w-4 mr-1" />
             Mes projets
           </Link>

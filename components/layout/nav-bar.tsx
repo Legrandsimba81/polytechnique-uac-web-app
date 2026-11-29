@@ -79,7 +79,7 @@ export function NavBar() {
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
+    <header className="sticky top-0 z-100 border-b bg-background/95 backdrop-blur">
       <div className="container flex h-16 items-center justify-between gap-4">
         {/* Logo */}
         <Link
@@ -176,11 +176,11 @@ export function NavBar() {
 
                     {role === "STUDENT" && (
                       <Link
-                        href="/mon-espace/projets"
+                        href="/profil"
                         onClick={() => setUserMenuOpen(false)}
                         className={cn(
                           "flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition",
-                          isActive("/mon-espace/projets")
+                          isActive("/profil")
                             ? "bg-primary/10 font-medium text-primary"
                             : "hover:bg-accent"
                         )}
