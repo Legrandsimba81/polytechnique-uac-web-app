@@ -4,6 +4,8 @@ import { getSettings } from "@/lib/settings";
 import { ContactForm } from "./contact-form";
 import { Mail, Phone, MapPin, Clock, Facebook, Instagram, Linkedin, Youtube, Twitter, MessageCircle } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getSettings();
   return {
