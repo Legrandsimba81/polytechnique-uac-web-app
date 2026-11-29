@@ -66,7 +66,7 @@ export function NavBar() {
     const THRESHOLD = 8;
 
     const handleScroll = () => {
-      // Desktop : on ne cache jamais (lg+ = barre complète toujours affichée)
+      // Desktop : on ne cache jamais
       if (window.innerWidth >= 1024) {
         setHideTopBar(false);
         lastScrollY.current = window.scrollY;
@@ -79,10 +79,8 @@ export function NavBar() {
       if (Math.abs(delta) < THRESHOLD) return;
 
       if (delta > 0 && y > 56) {
-        // Scroll vers le bas et on a dépassé la barre → on masque
         setHideTopBar(true);
       } else if (delta < 0) {
-        // Scroll vers le haut → on réaffiche
         setHideTopBar(false);
       }
 
@@ -119,16 +117,18 @@ export function NavBar() {
   };
 
   return (
-    <header className="sticky top-0 z-100 border-b bg-background/95 backdrop-blur">
+    <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
       {/* ── Ligne supérieure : logo · marque · thème · compte ──
-          Masquable sur mobile (scroll down / show on scroll up).
-          Sur desktop (lg+) : toujours visible. */}
+          CORRECTION ICI : on utilise "overflow-visible" par défaut pour que le
+          menu déroulant s'affiche bien vers le bas, et "overflow-hidden" 
+          uniquement quand la barre se rétracte au scroll. */}
       <div
         className={cn(
-          "overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out",
-          hideTopBar ? "max-h-0 opacity-0" : "max-h-20 opacity-100",
-          // Desktop : forcément visible
-          "lg:max-h-20 lg:opacity-100"
+          "transition-[max-height,opacity] duration-300 ease-in-out",
+          hideTopBar
+            ? "max-h-0 opacity-0 overflow-hidden"
+            : "max-h-20 opacity-100 overflow-visible",
+          "lg:max-h-20 lg:opacity-100 lg:overflow-visible"
         )}
       >
         <div className="container flex h-16 items-center justify-between gap-4">
@@ -205,6 +205,7 @@ export function NavBar() {
                 </button>
 
                 {userMenuOpen && (
+                  /* TON STYLE D'ORIGINE EST RESTAURÉ ICI */
                   <div className="absolute right-0 mt-2 w-64 rounded-2xl border bg-card p-2 shadow-xl z-[100]">
                     <div className="rounded-xl border bg-muted p-3">
                       <p className="text-sm font-semibold truncate">
@@ -283,8 +284,7 @@ export function NavBar() {
         </div>
       </div>
 
-      {/* ── Barre mobile : uniquement les icônes (sans Accueil) ──
-          Reste collée en haut dès que la ligne supérieure se rétracte. */}
+      {/* ── Barre mobile : uniquement les icônes (sans Accueil) ── */}
       <div className="border-t bg-background/90 lg:hidden">
         <nav className="container flex items-center justify-around gap-1 py-2">
           {mobileNavLinks.map((link) => {
