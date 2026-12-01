@@ -6,8 +6,9 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth-guard";
 import { getActiveYear, nextAcademicYearLabel } from "@/lib/academic-year";
+import type { AppRole } from "@/lib/auth-guard";
 
-const ADMIN_ROLES: any = ["FINANCE", "ADMIN", "SUPER_ADMIN"];
+const ADMIN_ROLES: AppRole[] = ["FINANCE", "ADMIN", "SUPER_ADMIN"];
 const SUPER_ADMIN_ONLY: any = ["SUPER_ADMIN"];
 
 // ═══════════════════ ANNÉE ACADÉMIQUE ═══════════════════

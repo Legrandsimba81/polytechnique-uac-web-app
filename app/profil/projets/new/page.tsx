@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { auth } from "@/auth";
 import { Button } from "@/components/ui/button";
-import { ProjectForm } from "./project-form";
+import { ProjectForm } from "../project-form";
 
 const ALLOWED_ROLES = new Set(["STUDENT", "ADMIN", "SUPER_ADMIN"]);
 

@@ -10,8 +10,9 @@ import { after } from "next/server";
 import { notifyUsersAboutProject } from "@/lib/notifications";
 import { DEPARTMENT_LABEL, PROJECT_TYPE_LABEL } from "@/lib/innovations";
 import { destroyCloudinaryAsset, extractPublicId } from "@/lib/cloudinary";
+import type { AppRole } from "@/lib/auth-guard";
 
-const STUDENT_ROLES: any = ["STUDENT", "ADMIN", "SUPER_ADMIN"];
+const STUDENT_ROLES: AppRole[] = ["STUDENT", "ADMIN", "SUPER_ADMIN"];
 
 async function requireStudent() {
   const session = await auth();

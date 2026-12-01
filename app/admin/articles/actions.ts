@@ -10,8 +10,9 @@ import { after } from "next/server";
 import { notifyUsersAboutArticle } from "@/lib/notifications";
 import { destroyCloudinaryAsset, extractPublicId } from "@/lib/cloudinary";
 
-const ROLES: any = ["ADMIN", "SUPER_ADMIN"];
+import type { AppRole } from "@/lib/auth-guard";
 
+const ROLES: AppRole[] = ["ADMIN", "SUPER_ADMIN"];
 const articleSchema = z.object({
   title: z.string().min(3),
   slug: z.string().min(3),

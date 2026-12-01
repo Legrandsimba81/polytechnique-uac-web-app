@@ -2,9 +2,11 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth-guard";
 import { ArticleForm } from "../../article-form";
-import { updateArticle, deleteArticle } from "../../actions";
-import { Button } from "@/components/ui/button";
-import { Trash2 } from "lucide-react";
+import { updateArticle } from "../../actions";
+import { DeleteArticleButton } from "../../delete-button";
+
+export const metadata = { title: "Modifier l'article" };
+export const dynamic = "force-dynamic";
 
 export default async function EditArticlePage({
   params,
@@ -27,21 +29,11 @@ export default async function EditArticlePage({
 
   if (!article) notFound();
 
-  async function handleDelete() {
-    "use server";
-    await deleteArticle(id);
-  }
-
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Modifier : {article.title}</h1>
-        <form action={handleDelete}>
-          <Button type="submit" variant="outline" size="sm">
-            <Trash2 className="h-4 w-4 mr-1 text-destructive" />
-            Supprimer
-          </Button>
-        </form>
+        <DeleteArticleButton id={article.id} title={article.title} />
       </div>
 
       <ArticleForm

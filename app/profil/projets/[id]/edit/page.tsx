@@ -4,7 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { ProjectForm } from "../../project-form";
 import { updateProject } from "../../actions";
 
-export default async function EditProjectPage({ params }: { params: Promise<{ id: string }> }) {
+export const metadata = { title: "Modifier le projet" };
+export const dynamic = "force-dynamic";
+
+export default async function EditProjectPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const { id } = await params;
   const session = await auth();
   const user = session?.user as any;
@@ -16,7 +23,12 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
   });
   if (!project) notFound();
 
-  if (project.authorId !== user.id && !["ADMIN", "SUPER_ADMIN"].includes(user.role)) redirect("/profil");
+  if (
+    project.authorId !== user.id &&
+    !["ADMIN", "SUPER_ADMIN"].includes(user.role)
+  ) {
+    redirect("/profil");
+  }
 
   return (
     <div className="container py-12 space-y-6">
@@ -35,7 +47,11 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
           tags: project.tags,
           metadata: project.metadata as any,
           links: project.links as any,
-          images: project.images.map((i) => ({ id: i.id, url: i.url, caption: i.caption })),
+          images: project.images.map((i) => ({
+            id: i.id,
+            url: i.url,
+            caption: i.caption,
+          })),
         }}
       />
     </div>

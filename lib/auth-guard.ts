@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 
-export type AppRole = "USER" | "FINANCE" | "ADMIN" | "SUPER_ADMIN";
+export type AppRole = "USER" | "STUDENT" | "FINANCE" | "ADMIN" | "SUPER_ADMIN";
 
 export async function requireRole(allowed: AppRole[]) {
   const session = await auth();
