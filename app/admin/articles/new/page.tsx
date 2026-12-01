@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth-guard";
-import { ArticleForm } from "@/components/admin/article-form";
+import { ArticleForm } from "../article-form";
 import { createArticle } from "../actions";
 
 export default async function NewArticlePage() {

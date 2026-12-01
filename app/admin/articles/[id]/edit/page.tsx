@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth-guard";
-import { ArticleForm } from "@/components/admin/article-form";
+import { ArticleForm } from "../../article-form";
 import { updateArticle, deleteArticle } from "../../actions";
 import { Button } from "@/components/ui/button";
 import { Trash2 } from "lucide-react";
