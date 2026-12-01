@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { deleteArticle } from "../actions";
+import { deleteArticle } from "./actions";
 
 export function DeleteArticleButton({
   id,
