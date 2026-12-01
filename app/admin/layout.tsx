@@ -17,7 +17,7 @@ export default async function AdminLayout({
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <NavBar />
+      {/* <NavBar /> */}
       <div className="flex min-h-[calc(100vh-4rem)] flex-col md:grid md:grid-cols-[240px_1fr]">
         <AdminSidebar role={role} />
         <main className="min-w-0 flex-1 bg-background p-6 md:p-10">

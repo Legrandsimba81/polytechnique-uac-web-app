@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createMember } from "../actions";
 import { ROLE_LABEL } from "@/lib/committee";
+import { CloudinaryUploader } from "@/components/upload/cloudinary-uploader";
 
 const ALL_ROLES = [
   "DELEGUE",
@@ -114,10 +115,15 @@ export function NewMemberForm({
         placeholder="Bio (optionnel)"
         className="w-full rounded-md border px-3 py-2 text-sm min-h-16 bg-background"
       />
-      <div className="space-y-1">
-        <Label className="text-xs">Photo (optionnel)</Label>
-        <Input type="file" name="photo" accept="image/*" className="text-xs" />
-      </div>
+
+      {/* Photo via Cloudinary */}
+      <CloudinaryUploader
+        name="photo"
+        label="Photo du membre"
+        multiple={false}
+        folder={`committee/members/${committeeId}`}
+        description="Portrait recommandé (format carré). Affiché dans la fiche du comité."
+      />
 
       <div className="flex gap-2">
         <Button type="submit" size="sm" className="flex-1">

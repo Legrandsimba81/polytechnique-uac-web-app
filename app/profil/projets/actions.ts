@@ -3,14 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { promises as fs } from "fs";
-import path from "path";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { slugify, uniqueProjectSlug } from "@/lib/slug";
+import { uniqueProjectSlug } from "@/lib/slug";
 import { after } from "next/server";
 import { notifyUsersAboutProject } from "@/lib/notifications";
 import { DEPARTMENT_LABEL, PROJECT_TYPE_LABEL } from "@/lib/innovations";
+import { destroyCloudinaryAsset, extractPublicId } from "@/lib/cloudinary";
 
 const STUDENT_ROLES: any = ["STUDENT", "ADMIN", "SUPER_ADMIN"];
 
@@ -23,29 +22,16 @@ async function requireStudent() {
   return user;
 }
 
-async function uploadProjectImage(
-  file: File,
-  projectId: string,
-  prefix: string
-): Promise<string | null> {
-  if (!file || file.size === 0) return null;
-  const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-  if (!allowed.includes(file.type)) throw new Error("Format d'image non supporté.");
-  if (file.size > 5 * 1024 * 1024) throw new Error("Image trop volumineuse (5 Mo max).");
-
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "jpg";
-  const dir = path.join(process.cwd(), "public", "uploads", "projects", projectId);
-  await fs.mkdir(dir, { recursive: true });
-  const name = `${prefix}-${Date.now()}.${ext}`;
-  await fs.writeFile(path.join(dir, name), Buffer.from(await file.arrayBuffer()));
-  return `/uploads/projects/${projectId}/${name}`;
-}
-
 const projectSchema = z.object({
   title: z.string().min(3),
   excerpt: z.string().optional(),
   content: z.string().min(10),
-  department: z.enum(["GENIE_INFORMATIQUE", "ARCHITECTURE", "GENIE_CIVIL", "GENIE_ELECTRIQUE"]),
+  department: z.enum([
+    "GENIE_INFORMATIQUE",
+    "ARCHITECTURE",
+    "GENIE_CIVIL",
+    "GENIE_ELECTRIQUE",
+  ]),
   projectType: z.string().min(1),
   tags: z.string().optional(),
   metadata: z.string().optional(),
@@ -60,7 +46,9 @@ function parseMetadata(raw: string | undefined): Record<string, any> {
   try {
     const obj = JSON.parse(raw);
     return Object.fromEntries(
-      Object.entries(obj).filter(([, v]) => v !== "" && v !== null && v !== undefined)
+      Object.entries(obj).filter(
+        ([, v]) => v !== "" && v !== null && v !== undefined
+      )
     );
   } catch {
     return {};
@@ -73,8 +61,48 @@ function parseTags(raw: string | undefined): string[] {
 }
 
 /**
- * Envoie la notification email en arrière-plan.
- * Re-fetch le projet pour avoir coverImage à jour.
+ * Parse un champ JSON `[{url, publicId}]` (issu du CloudinaryUploader multiple)
+ * ou une simple URL string (issu du CloudinaryUploader simple).
+ */
+function parseUploadedImages(
+  raw: string | null
+): { url: string; publicId?: string }[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (x) =>
+        x &&
+        typeof x === "object" &&
+        typeof x.url === "string" &&
+        x.url.length > 0
+    );
+  } catch {
+    return [];
+  }
+}
+
+function parseCoverImage(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // Si c'est une URL directe
+  if (trimmed.startsWith("http")) return trimmed;
+  // Sinon, essai en JSON (au cas où)
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === "object" && typeof parsed.url === "string") {
+      return parsed.url;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+/**
+ * Notifie les users en arrière-plan, une fois le projet persisté.
  */
 function scheduleProjectNotification(
   projectId: string,
@@ -125,6 +153,12 @@ export async function createProject(formData: FormData) {
 
   const slug = await uniqueProjectSlug(parsed.title);
 
+  // ─── Images (URLs Cloudinary) ─────────────────────
+  const coverImage = parseCoverImage(formData.get("coverImage") as string | null);
+  const secondaryImages = parseUploadedImages(
+    formData.get("secondaryImages") as string | null
+  );
+
   const links = {
     github: parsed.githubUrl || null,
     website: parsed.websiteUrl || null,
@@ -146,39 +180,24 @@ export async function createProject(formData: FormData) {
       links: hasLinks ? links : undefined,
       authorId: user.id,
       status: "PUBLISHED",
+      coverImage,
     },
   });
 
-  // Image principale
-  const cover = formData.get("coverImage") as File | null;
-  if (cover && cover.size > 0) {
-    const url = await uploadProjectImage(cover, project.id, "cover");
-    if (url) {
-      await prisma.project.update({ where: { id: project.id }, data: { coverImage: url } });
-    }
+  // Galerie (création en masse)
+  if (secondaryImages.length > 0) {
+    await prisma.projectImage.createMany({
+      data: secondaryImages.map((img, i) => ({
+        projectId: project.id,
+        url: img.url,
+        order: i,
+      })),
+    });
   }
 
-  // Images secondaires
-  const files = formData.getAll("secondaryImages") as File[];
-  let order = 0;
-  for (const file of files) {
-    if (!file || file.size === 0) continue;
-    const url = await uploadProjectImage(file, project.id, `img-${order}`);
-    if (url) {
-      await prisma.projectImage.create({
-        data: { projectId: project.id, url, order },
-      });
-      order++;
-    }
-  }
-
-  // 📨 Notification email (projet publié immédiatement, après upload complet)
+  // 📨 Notification email
   if (project.status === "PUBLISHED") {
-    scheduleProjectNotification(
-      project.id,
-      user.id,
-      user.name ?? "Étudiant"
-    );
+    scheduleProjectNotification(project.id, user.id, user.name ?? "Étudiant");
   }
 
   revalidatePath("/innovation");
@@ -190,9 +209,15 @@ export async function updateProject(formData: FormData) {
   const user = await requireStudent();
   const id = String(formData.get("id"));
 
-  const project = await prisma.project.findUnique({ where: { id } });
+  const project = await prisma.project.findUnique({
+    where: { id },
+    include: { images: true },
+  });
   if (!project) throw new Error("Projet introuvable");
-  if (project.authorId !== user.id && !["ADMIN", "SUPER_ADMIN"].includes(user.role)) {
+  if (
+    project.authorId !== user.id &&
+    !["ADMIN", "SUPER_ADMIN"].includes(user.role)
+  ) {
     throw new Error("Vous ne pouvez modifier que vos propres projets.");
   }
 
@@ -217,6 +242,16 @@ export async function updateProject(formData: FormData) {
     video: parsed.videoUrl || null,
   };
 
+  // ─── Images (URLs Cloudinary) ─────────────────────
+  const newCover = parseCoverImage(formData.get("coverImage") as string | null);
+  const newSecondary = parseUploadedImages(
+    formData.get("secondaryImages") as string | null
+  );
+
+  // Détecte l'ancienne couverture si elle a été remplacée
+  const oldCover = project.coverImage;
+  const coverChanged = oldCover && newCover && oldCover !== newCover;
+
   await prisma.project.update({
     where: { id },
     data: {
@@ -228,45 +263,39 @@ export async function updateProject(formData: FormData) {
       tags: parseTags(parsed.tags),
       metadata: parseMetadata(parsed.metadata),
       links,
+      ...(newCover ? { coverImage: newCover } : {}),
     },
   });
 
-  // Nouvelle image principale
-  const cover = formData.get("coverImage") as File | null;
-  if (cover && cover.size > 0) {
-    const url = await uploadProjectImage(cover, id, "cover");
-    if (url) {
-      await prisma.project.update({ where: { id }, data: { coverImage: url } });
-    }
+  // Détecte les images secondaires supprimées pour les détruire sur Cloudinary
+  const keptUrls = new Set(newSecondary.map((i) => i.url));
+  const removedImages = project.images.filter((img) => !keptUrls.has(img.url));
+
+  // Remplace la galerie complète
+  await prisma.projectImage.deleteMany({ where: { projectId: id } });
+  if (newSecondary.length > 0) {
+    await prisma.projectImage.createMany({
+      data: newSecondary.map((img, i) => ({
+        projectId: id,
+        url: img.url,
+        order: i,
+      })),
+    });
   }
 
-  // Images à conserver
-  const keepIds = formData.getAll("keepImages") as string[];
-  await prisma.projectImage.deleteMany({
-    where: { projectId: id, id: { notIn: keepIds } },
-  });
-
-  // Ajouter les nouvelles
-  const lastOrder = await prisma.projectImage.aggregate({
-    where: { projectId: id },
-    _max: { order: true },
-  });
-  let order = (lastOrder._max.order ?? 0) + 1;
-
-  const files = formData.getAll("secondaryImages") as File[];
-  for (const file of files) {
-    if (!file || file.size === 0) continue;
-    const url = await uploadProjectImage(file, id, `img-${order}`);
-    if (url) {
-      await prisma.projectImage.create({
-        data: { projectId: id, url, order },
-      });
-      order++;
+  // Nettoyage Cloudinary (best-effort, en arrière-plan)
+  after(async () => {
+    // Ancienne couverture remplacée
+    if (coverChanged && oldCover) {
+      const publicId = extractPublicId(oldCover);
+      if (publicId) await destroyCloudinaryAsset(publicId);
     }
-  }
-
-  // ⚠️ Pas de notification sur update : le projet est déjà publié
-  // (les projets n'ont pas de status DRAFT → PUBLISHED dans le formulaire)
+    // Images secondaires supprimées
+    for (const img of removedImages) {
+      const publicId = extractPublicId(img.url);
+      if (publicId) await destroyCloudinaryAsset(publicId);
+    }
+  });
 
   revalidatePath("/innovation");
   revalidatePath(`/innovation/${project.slug}`);
@@ -276,18 +305,40 @@ export async function updateProject(formData: FormData) {
 
 export async function deleteOwnProject(id: string) {
   const user = await requireStudent();
-  const project = await prisma.project.findUnique({ where: { id } });
+  const project = await prisma.project.findUnique({
+    where: { id },
+    include: { images: true },
+  });
   if (!project) throw new Error("Projet introuvable");
-  if (project.authorId !== user.id && !["ADMIN", "SUPER_ADMIN"].includes(user.role)) {
+  if (
+    project.authorId !== user.id &&
+    !["ADMIN", "SUPER_ADMIN"].includes(user.role)
+  ) {
     throw new Error("Vous ne pouvez supprimer que vos propres projets.");
   }
+
+  // Collecte toutes les URLs Cloudinary avant suppression
+  const allUrls = [
+    project.coverImage,
+    ...project.images.map((i) => i.url),
+  ].filter(Boolean) as string[];
+
   await prisma.project.delete({ where: { id } });
+
+  // Nettoyage Cloudinary (best-effort, en arrière-plan)
+  after(async () => {
+    for (const url of allUrls) {
+      const publicId = extractPublicId(url);
+      if (publicId) await destroyCloudinaryAsset(publicId);
+    }
+  });
+
   revalidatePath("/innovation");
   revalidatePath("/profil");
   redirect("/profil");
 }
 
-// Likes
+// ─── Likes ───────────────────────────────────────
 export async function toggleProjectLike(projectId: string, slug: string) {
   const session = await auth();
   const userId = (session?.user as any)?.id;
@@ -306,7 +357,7 @@ export async function toggleProjectLike(projectId: string, slug: string) {
   revalidatePath(`/innovation/${slug}`);
 }
 
-// Commentaires
+// ─── Commentaires ────────────────────────────────
 const commentSchema = z.object({ content: z.string().min(1).max(2000) });
 
 export async function addProjectComment(formData: FormData) {

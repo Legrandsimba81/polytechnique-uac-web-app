@@ -4,8 +4,11 @@ import { useMemo, useState, useTransition } from "react";
 import { AlertCircle, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { DEPARTMENT_LABEL } from "@/lib/innovations";
 import { createProject } from "@/app/profil/projets/actions";
+import { CloudinaryUploader } from "@/components/upload/cloudinary-uploader";
+import { TiptapEditor } from "@/components/editor/tiptap-editor";
 
 type Department =
   | "GENIE_INFORMATIQUE"
@@ -21,10 +24,25 @@ const DEPARTMENTS: readonly Department[] = [
 ];
 
 const DEFAULT_PROJECT_TYPES: Record<Department, readonly string[]> = {
-  GENIE_INFORMATIQUE: ["Application Web", "Application Mobile", "IA / Data", "Système / Réseau"],
-  ARCHITECTURE: ["Urbanisme", "Habitat durable", "Design intérieur", "Maquette / 3D"],
+  GENIE_INFORMATIQUE: [
+    "Application Web",
+    "Application Mobile",
+    "IA / Data",
+    "Système / Réseau",
+  ],
+  ARCHITECTURE: [
+    "Urbanisme",
+    "Habitat durable",
+    "Design intérieur",
+    "Maquette / 3D",
+  ],
   GENIE_CIVIL: ["Structure", "Hydraulique", "Voirie / Transport", "Géotechnique"],
-  GENIE_ELECTRIQUE: ["Énergie solaire", "Automatisme", "Électronique", "Réseaux électriques"],
+  GENIE_ELECTRIQUE: [
+    "Énergie solaire",
+    "Automatisme",
+    "Électronique",
+    "Réseaux électriques",
+  ],
 };
 
 export function ProjectForm() {
@@ -49,11 +67,26 @@ export function ProjectForm() {
   function handleSubmit(formData: FormData) {
     setError(null);
 
+    // Validation du contenu (Tiptap renvoie du HTML, on retire les balises vides)
+    const rawContent = String(formData.get("content") ?? "").trim();
+    const stripped = rawContent.replace(/<[^>]*>/g, "").trim();
+    if (stripped.length < 10) {
+      setError("La description détaillée doit contenir au moins 10 caractères.");
+      return;
+    }
+
+    // Validation du JSON metadata
     if (metadataJson.trim()) {
       try {
         const parsed = JSON.parse(metadataJson);
-        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-          setError("Les métadonnées doivent être un objet JSON valide (ex. {\"année\": \"2026\"}).");
+        if (
+          typeof parsed !== "object" ||
+          parsed === null ||
+          Array.isArray(parsed)
+        ) {
+          setError(
+            'Les métadonnées doivent être un objet JSON valide (ex. {"année": "2026"}).'
+          );
           return;
         }
       } catch {
@@ -86,7 +119,10 @@ export function ProjectForm() {
   }
 
   return (
-    <form action={handleSubmit} className="space-y-6 rounded-xl border bg-card p-6">
+    <form
+      action={handleSubmit}
+      className="space-y-6 rounded-xl border bg-card p-6"
+    >
       {error && (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -97,9 +133,9 @@ export function ProjectForm() {
       {/* Titre & Résumé */}
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <label htmlFor="title" className="text-sm font-medium">
+          <Label htmlFor="title">
             Titre du projet <span className="text-destructive">*</span>
-          </label>
+          </Label>
           <Input
             id="title"
             name="title"
@@ -110,9 +146,7 @@ export function ProjectForm() {
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="excerpt" className="text-sm font-medium">
-            Résumé court (extrait)
-          </label>
+          <Label htmlFor="excerpt">Résumé court (extrait)</Label>
           <Input
             id="excerpt"
             name="excerpt"
@@ -124,14 +158,16 @@ export function ProjectForm() {
       {/* Département & Type */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <label htmlFor="department" className="text-sm font-medium">
+          <Label htmlFor="department">
             Département <span className="text-destructive">*</span>
-          </label>
+          </Label>
           <select
             id="department"
             name="department"
             value={department}
-            onChange={(e) => handleDepartmentChange(e.target.value as Department)}
+            onChange={(e) =>
+              handleDepartmentChange(e.target.value as Department)
+            }
             className="w-full rounded-md border bg-background px-3 py-2 text-sm"
           >
             {DEPARTMENTS.map((dept) => (
@@ -143,9 +179,9 @@ export function ProjectForm() {
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="projectType" className="text-sm font-medium">
+          <Label htmlFor="projectType">
             Type de projet <span className="text-destructive">*</span>
-          </label>
+          </Label>
           <select
             id="projectType"
             name="projectType"
@@ -162,28 +198,21 @@ export function ProjectForm() {
         </div>
       </div>
 
-      {/* Contenu détaillé */}
+      {/* Description avec TipTap */}
       <div className="space-y-1.5">
-        <label htmlFor="content" className="text-sm font-medium">
-          Description détaillée (HTML accepté){" "}
-          <span className="text-destructive">*</span>
-        </label>
-        <textarea
-          id="content"
-          name="content"
-          required
-          minLength={10}
-          rows={8}
-          placeholder="<p>Décrivez le contexte, la méthodologie, les outils utilisés et les résultats...</p>"
-          className="w-full rounded-md border bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
+        <Label>
+          Description détaillée <span className="text-destructive">*</span>
+        </Label>
+        <p className="text-xs text-muted-foreground">
+          Décrivez le contexte, la méthodologie, les outils utilisés et les
+          résultats. Utilisez la barre d&apos;outils pour mettre en forme.
+        </p>
+        <TiptapEditor name="content" defaultValue="" />
       </div>
 
       {/* Tags */}
       <div className="space-y-1.5">
-        <label htmlFor="tags" className="text-sm font-medium">
-          Mots-clés / Tags
-        </label>
+        <Label htmlFor="tags">Mots-clés / Tags</Label>
         <Input
           id="tags"
           name="tags"
@@ -196,9 +225,12 @@ export function ProjectForm() {
         <h2 className="text-sm font-semibold">Liens associés (optionnels)</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor="githubUrl" className="text-xs font-medium text-muted-foreground">
+            <Label
+              htmlFor="githubUrl"
+              className="text-xs font-medium text-muted-foreground"
+            >
               Dépôt GitHub / Code source
-            </label>
+            </Label>
             <Input
               id="githubUrl"
               name="githubUrl"
@@ -208,9 +240,12 @@ export function ProjectForm() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="websiteUrl" className="text-xs font-medium text-muted-foreground">
+            <Label
+              htmlFor="websiteUrl"
+              className="text-xs font-medium text-muted-foreground"
+            >
               Site web du projet
-            </label>
+            </Label>
             <Input
               id="websiteUrl"
               name="websiteUrl"
@@ -220,9 +255,12 @@ export function ProjectForm() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="demoUrl" className="text-xs font-medium text-muted-foreground">
+            <Label
+              htmlFor="demoUrl"
+              className="text-xs font-medium text-muted-foreground"
+            >
               Lien Démo live
-            </label>
+            </Label>
             <Input
               id="demoUrl"
               name="demoUrl"
@@ -232,9 +270,12 @@ export function ProjectForm() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="videoUrl" className="text-xs font-medium text-muted-foreground">
+            <Label
+              htmlFor="videoUrl"
+              className="text-xs font-medium text-muted-foreground"
+            >
               Lien vidéo de présentation
-            </label>
+            </Label>
             <Input
               id="videoUrl"
               name="videoUrl"
@@ -246,45 +287,35 @@ export function ProjectForm() {
       </div>
 
       {/* Images */}
-      <div className="space-y-4 pt-2 border-t">
+      <div className="space-y-3 pt-2 border-t">
         <h2 className="text-sm font-semibold flex items-center gap-1.5">
           <Upload className="h-4 w-4" />
-          Visuels (JPEG, PNG, WebP, GIF — 5 Mo max par fichier)
+          Visuels du projet
         </h2>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label htmlFor="coverImage" className="text-xs font-medium text-muted-foreground">
-              Image de couverture
-            </label>
-            <Input
-              id="coverImage"
-              name="coverImage"
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-            />
-          </div>
+        <CloudinaryUploader
+          name="coverImage"
+          label="Image de couverture"
+          multiple={false}
+          folder="projects/covers"
+          description="Format paysage recommandé (1200×630). Sera affichée en haut de la page projet."
+        />
 
-          <div className="space-y-1.5">
-            <label htmlFor="secondaryImages" className="text-xs font-medium text-muted-foreground">
-              Images supplémentaires (galerie)
-            </label>
-            <Input
-              id="secondaryImages"
-              name="secondaryImages"
-              type="file"
-              multiple
-              accept="image/jpeg,image/png,image/webp,image/gif"
-            />
-          </div>
-        </div>
+        <CloudinaryUploader
+          name="secondaryImages"
+          label="Galerie d'images supplémentaires"
+          multiple={true}
+          maxFiles={10}
+          folder="projects/gallery"
+          description="Ces images apparaîtront à la fin de la page projet, dans une galerie."
+        />
       </div>
 
       {/* Métadonnées JSON optionnelles */}
       <div className="space-y-1.5 pt-2 border-t">
-        <label htmlFor="metadata" className="text-sm font-medium">
+        <Label htmlFor="metadata">
           Métadonnées techniques (JSON optionnel)
-        </label>
+        </Label>
         <textarea
           id="metadata"
           name="metadata"

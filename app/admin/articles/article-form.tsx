@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { X } from "lucide-react";
 import { TiptapEditor } from "@/components/editor/tiptap-editor";
+import { CloudinaryUploader } from "@/components/upload/cloudinary-uploader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { slugify } from "@/lib/slug";
+import { Upload } from "lucide-react";
 
 type Category = { id: string; name: string };
-type ExistingImage = { id: string; url: string; caption: string | null };
 
 export function ArticleForm({
   categories,
@@ -28,16 +28,13 @@ export function ArticleForm({
     coverImage: string | null;
     categoryId: string | null;
     status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
-    images: ExistingImage[];
+    images: { id: string; url: string; caption: string | null }[];
   };
   isEdit?: boolean;
 }) {
   const [title, setTitle] = useState(initial?.title ?? "");
   const [slug, setSlug] = useState(initial?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(!!initial?.slug);
-  const [keptImages, setKeptImages] = useState<ExistingImage[]>(
-    initial?.images ?? []
-  );
 
   function handleTitle(v: string) {
     setTitle(v);
@@ -45,11 +42,7 @@ export function ArticleForm({
   }
 
   return (
-    <form
-      action={action}
-      className="space-y-4 max-w-4xl"
-      encType="multipart/form-data"
-    >
+    <form action={action} className="space-y-4 max-w-4xl">
       {isEdit && initial && (
         <input type="hidden" name="id" value={initial.id} />
       )}
@@ -126,89 +119,43 @@ export function ArticleForm({
         </div>
       </div>
 
-      {/* Image principale */}
-      <div className="space-y-1">
-        <Label htmlFor="coverImage">Image principale</Label>
-        {initial?.coverImage && (
-          <div className="mb-2">
-            <img
-              src={initial.coverImage}
-              alt="Couverture"
-              className="rounded-lg max-h-40 object-cover"
-            />
-          </div>
-        )}
-        <Input
-          id="coverImage"
-          name="coverImage"
-          type="file"
-          accept="image/*"
-          className="text-xs"
-        />
-        <p className="text-xs text-muted-foreground">
-          {initial?.coverImage
-            ? "Laissez vide pour conserver l'image actuelle."
-            : "Format JPEG, PNG, WEBP ou GIF (5 Mo max)."}
-        </p>
-      </div>
-
       {/* Contenu */}
       <div className="space-y-1">
         <Label>Contenu</Label>
         <TiptapEditor name="content" defaultValue={initial?.content ?? ""} />
       </div>
 
-      {/* Images secondaires existantes */}
-      {isEdit && keptImages.length > 0 && (
-        <div className="space-y-2">
-          <Label>Images secondaires actuelles</Label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {keptImages.map((img) => (
-              <div key={img.id} className="relative group">
-                <img
-                  src={img.url}
-                  alt=""
-                  className="rounded-md h-24 w-full object-cover"
-                />
-                <input
-                  type="hidden"
-                  name="keepImages"
-                  value={img.id}
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    setKeptImages((prev) =>
-                      prev.filter((i) => i.id !== img.id)
-                    )
-                  }
-                  className="absolute top-1 right-1 rounded-full bg-destructive text-white p-1 opacity-0 group-hover:opacity-100 transition"
-                  aria-label="Retirer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Visuels (Cloudinary) */}
+      <div className="space-y-3 pt-2 border-t">
+        <h2 className="text-sm font-semibold flex items-center gap-1.5">
+          <Upload className="h-4 w-4" />
+          Visuels de l&apos;article
+        </h2>
 
-      {/* Nouvelles images secondaires */}
-      <div className="space-y-1">
-        <Label htmlFor="secondaryImages">
-          Ajouter des images secondaires
-        </Label>
-        <Input
-          id="secondaryImages"
-          name="secondaryImages"
-          type="file"
-          accept="image/*"
-          multiple
-          className="text-xs"
+        <CloudinaryUploader
+          name="coverImage"
+          label="Image principale"
+          multiple={false}
+          folder="articles/covers"
+          defaultValue={
+            initial?.coverImage
+              ? [{ url: initial.coverImage, publicId: "" }]
+              : []
+          }
+          description="Format paysage recommandé (1200×630). Affichée en haut de l'article et dans la liste."
         />
-        <p className="text-xs text-muted-foreground">
-          Affichées à la fin de l'article en galerie.
-        </p>
+
+        <CloudinaryUploader
+          name="secondaryImages"
+          label="Galerie d'images secondaires"
+          multiple={true}
+          maxFiles={10}
+          folder="articles/gallery"
+          defaultValue={
+            initial?.images?.map((i) => ({ url: i.url, publicId: "" })) ?? []
+          }
+          description="Ces images apparaîtront à la fin de l'article dans une galerie."
+        />
       </div>
 
       <Button type="submit" className="w-full">

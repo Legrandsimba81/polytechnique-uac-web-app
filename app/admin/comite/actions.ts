@@ -3,13 +3,40 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { promises as fs } from "fs";
-import path from "path";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth-guard";
 import { MINISTRY_KIND_LABEL, ROLE_LABEL } from "@/lib/committee";
+import { after } from "next/server";
+import { destroyCloudinaryAsset, extractPublicId } from "@/lib/cloudinary";
 
 const ROLES: any = ["ADMIN", "SUPER_ADMIN"];
+
+// ═══════════════════ HELPERS IMAGES ═══════════════════
+
+/**
+ * Extrait l'URL d'une photo depuis FormData.
+ * Gère 3 cas :
+ *  - "" (vide) → null
+ *  - URL directe "https://..." → l'URL
+ *  - JSON `{url, publicId}` (issu du CloudinaryUploader simple) → l'URL
+ */
+function parseMemberPhoto(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith("http")) return trimmed;
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === "object" && typeof parsed.url === "string") {
+      return parsed.url;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
 
 // ═══════════════════ COMITÉS ═══════════════════
 
@@ -25,13 +52,11 @@ export async function createCommittee(formData: FormData) {
     year: formData.get("year"),
   });
 
-  // Un seul comité ACTIVE
   const active = await prisma.committee.findFirst({ where: { status: "ACTIVE" } });
   if (active) throw new Error("Un comité actif existe déjà. Archivez-le avant.");
 
   const committee = await prisma.committee.create({ data: parsed });
 
-  // Crée automatiquement les ministères standards
   const standardMinistries: Array<{ kind: any; name: string; order: number }> = [
     { kind: "PLAN_FINANCE", name: MINISTRY_KIND_LABEL.PLAN_FINANCE, order: 1 },
     { kind: "AFFAIRES_SOCIALES", name: MINISTRY_KIND_LABEL.AFFAIRES_SOCIALES, order: 2 },
@@ -91,28 +116,6 @@ export async function deleteMinistry(id: string, committeeId: string) {
 
 // ═══════════════════ MEMBRES ═══════════════════
 
-async function uploadPhoto(file: File, committeeId: string, memberId: string) {
-  if (!file || file.size === 0) return null;
-
-  const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-  if (!allowed.includes(file.type)) {
-    throw new Error("Format d'image non supporté (JPEG, PNG, WEBP, GIF).");
-  }
-  if (file.size > 4 * 1024 * 1024) {
-    throw new Error("Image trop volumineuse (4 Mo max).");
-  }
-
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "jpg";
-  const dir = path.join(process.cwd(), "public", "uploads", "committee", committeeId);
-  await fs.mkdir(dir, { recursive: true });
-
-  const filename = `${memberId}.${ext}`;
-  const buffer = Buffer.from(await file.arrayBuffer());
-  await fs.writeFile(path.join(dir, filename), buffer);
-
-  return `/uploads/committee/${committeeId}/${filename}`;
-}
-
 const memberSchema = z.object({
   fullName: z.string().min(2),
   role: z.enum([
@@ -131,6 +134,7 @@ const memberSchema = z.object({
   bio: z.string().optional(),
 });
 
+// ─── CREATE ───────────────────────────────────────
 export async function createMember(formData: FormData) {
   await requireRole(ROLES);
   const committeeId = String(formData.get("committeeId"));
@@ -145,8 +149,12 @@ export async function createMember(formData: FormData) {
     bio: (formData.get("bio") as string) || "",
   });
 
-  // Contrainte : un délégué (et autres rôles top) unique par comité
-  if (["DELEGUE", "DIR_CAB", "VICE_DELEGUE", "SECRETAIRE_GENERAL", "TRESORIER"].includes(parsed.role)) {
+  // Unicité des rôles du bureau (DELEGUE, DIR_CAB, etc.)
+  if (
+    ["DELEGUE", "DIR_CAB", "VICE_DELEGUE", "SECRETAIRE_GENERAL", "TRESORIER"].includes(
+      parsed.role
+    )
+  ) {
     const existing = await prisma.committeeMember.findFirst({
       where: { committeeId, role: parsed.role as any },
     });
@@ -155,7 +163,10 @@ export async function createMember(formData: FormData) {
     }
   }
 
-  const member = await prisma.committeeMember.create({
+  // Photo (URL Cloudinary)
+  const photoUrl = parseMemberPhoto(formData.get("photo") as string | null);
+
+  await prisma.committeeMember.create({
     data: {
       committeeId,
       fullName: parsed.fullName,
@@ -165,24 +176,15 @@ export async function createMember(formData: FormData) {
       phone: parsed.phone || null,
       whatsapp: parsed.whatsapp || null,
       bio: parsed.bio || null,
+      photoUrl,
     },
   });
-
-  const file = formData.get("photo") as File | null;
-  if (file && file.size > 0) {
-    const url = await uploadPhoto(file, committeeId, member.id);
-    if (url) {
-      await prisma.committeeMember.update({
-        where: { id: member.id },
-        data: { photoUrl: url },
-      });
-    }
-  }
 
   revalidatePath(`/admin/comite/${committeeId}`);
   revalidatePath("/comite");
 }
 
+// ─── UPDATE ───────────────────────────────────────
 export async function updateMember(formData: FormData) {
   await requireRole(ROLES);
   const id = String(formData.get("id"));
@@ -209,6 +211,31 @@ export async function updateMember(formData: FormData) {
     throw err;
   }
 
+  const current = await prisma.committeeMember.findUnique({ where: { id } });
+  if (!current) throw new Error("Membre introuvable.");
+
+  // Unicité du rôle (en excluant le membre lui-même)
+  if (
+    ["DELEGUE", "DIR_CAB", "VICE_DELEGUE", "SECRETAIRE_GENERAL", "TRESORIER"].includes(
+      parsed.role
+    ) &&
+    parsed.role !== current.role
+  ) {
+    const existing = await prisma.committeeMember.findFirst({
+      where: {
+        id: { not: id },
+        committeeId,
+        role: parsed.role as any,
+      },
+    });
+    if (existing) {
+      throw new Error(`Un ${ROLE_LABEL[parsed.role]} est déjà enregistré pour ce comité.`);
+    }
+  }
+
+  const newPhotoUrl = parseMemberPhoto(formData.get("photo") as string | null);
+  const photoChanged = newPhotoUrl && newPhotoUrl !== current.photoUrl;
+
   try {
     await prisma.committeeMember.update({
       where: { id },
@@ -220,6 +247,7 @@ export async function updateMember(formData: FormData) {
         phone: parsed.phone || null,
         whatsapp: parsed.whatsapp || null,
         bio: parsed.bio || null,
+        ...(newPhotoUrl ? { photoUrl: newPhotoUrl } : {}),
       },
     });
   } catch (err: any) {
@@ -229,33 +257,35 @@ export async function updateMember(formData: FormData) {
     );
   }
 
-  // Photo : isolée, n'empêche pas le reste de réussir
-  const file = formData.get("photo") as File | null;
-  if (file && file.size > 0) {
-    try {
-      const url = await uploadPhoto(file, committeeId, id);
-      if (url) {
-        await prisma.committeeMember.update({
-          where: { id },
-          data: { photoUrl: url },
-        });
-      }
-    } catch (err: any) {
-      console.error("[updateMember] photo upload failed:", err);
-      throw new Error(
-        "Le membre a été enregistré, mais la photo n'a pas pu être uploadée : " +
-          (err?.message ?? "erreur inconnue")
-      );
-    }
+  // Nettoyage Cloudinary si la photo a été remplacée
+  if (photoChanged && current.photoUrl) {
+    after(async () => {
+      const publicId = extractPublicId(current.photoUrl!);
+      if (publicId) await destroyCloudinaryAsset(publicId);
+    });
   }
 
   revalidatePath(`/admin/comite/${committeeId}`);
   revalidatePath("/comite");
 }
 
+// ─── DELETE ───────────────────────────────────────
 export async function deleteMember(id: string, committeeId: string) {
   await requireRole(ROLES);
+
+  const member = await prisma.committeeMember.findUnique({ where: { id } });
+  if (!member) return;
+
   await prisma.committeeMember.delete({ where: { id } });
+
+  // Nettoyage Cloudinary en arrière-plan
+  if (member.photoUrl) {
+    after(async () => {
+      const publicId = extractPublicId(member.photoUrl!);
+      if (publicId) await destroyCloudinaryAsset(publicId);
+    });
+  }
+
   revalidatePath(`/admin/comite/${committeeId}`);
   revalidatePath("/comite");
 }

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button"; // ← ajouté
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -197,6 +197,7 @@ export default async function UserProfilePage() {
                 Projets
               </p>
             </div>
+            {isAdmin && (
             <div className="border-l pl-4 sm:pl-6">
               <p className="text-2xl font-bold tabular-nums">
                 {user._count.articles}
@@ -205,6 +206,7 @@ export default async function UserProfilePage() {
                 Articles
               </p>
             </div>
+            )}
             <div className="border-l pl-4 sm:pl-6">
               <p className="text-2xl font-bold tabular-nums">{totalLikes}</p>
               <p className="text-xs font-mono uppercase text-muted-foreground">
