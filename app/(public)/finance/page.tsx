@@ -1,11 +1,15 @@
 import { prisma } from "@/lib/prisma";
+import { requireRole } from "@/lib/auth-guard";          // ← ajout
 import { getActiveYearOrNull } from "@/lib/academic-year";
 import { FinanceCharts } from "./finance-charts";
 import { StudentsList } from "./students-list";
 import { Filter, Archive, AlertTriangle, Calendar } from "lucide-react";
 import Link from "next/link";
 
-export const metadata = { title: "Finance" };
+export const metadata = {
+  title: "Finance",
+  robots: { index: false, follow: false },
+};
 export const dynamic = "force-dynamic";
 
 export default async function FinancePage({
@@ -13,6 +17,9 @@ export default async function FinancePage({
 }: {
   searchParams: Promise<{ monthId?: string; promotionId?: string }>;
 }) {
+  // 🔒 Accès réservé aux étudiants et admins
+  await requireRole(["STUDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"]);
+
   const { monthId, promotionId } = await searchParams;
 
   const activeYear = await getActiveYearOrNull();

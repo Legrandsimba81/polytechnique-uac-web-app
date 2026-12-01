@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import {
   Home,
@@ -20,17 +20,6 @@ import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "./theme-toggle";
 import { cn } from "@/lib/utils";
 
-const navLinks = [
-  { href: "/", label: "Accueil", icon: Home },
-  { href: "/innovation", label: "Innovation", icon: Lightbulb },
-  { href: "/finance", label: "Finance", icon: Wallet },
-  { href: "/articles", label: "Articles", icon: Newspaper },
-  { href: "/comite", label: "Comité", icon: Users },
-  { href: "/contact", label: "Contact", icon: Mail },
-];
-
-const mobileNavLinks = navLinks.filter((link) => link.href !== "/");
-
 export function NavBar() {
   const { data: session } = useSession();
   const pathname = usePathname();
@@ -41,6 +30,30 @@ export function NavBar() {
   // Barre supérieure (logo/brand/thème/compte) masquée au scroll down — mobile only
   const [hideTopBar, setHideTopBar] = useState(false);
   const lastScrollY = useRef(0);
+
+  // ─── Rôle & droits ────────────────────────────────
+  const role = (session?.user as any)?.role;
+  const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
+  const canSeeFinance = ["STUDENT", "FINANCE", "ADMIN", "SUPER_ADMIN"].includes(
+    role
+  );
+
+  // ─── Liens de navigation (filtrés par rôle) ───────
+  const navLinks = useMemo(
+    () => [
+      { href: "/", label: "Accueil", icon: Home },
+      { href: "/innovation", label: "Innovation", icon: Lightbulb },
+      ...(canSeeFinance
+        ? [{ href: "/finance", label: "Finance", icon: Wallet }]
+        : []),
+      { href: "/articles", label: "Articles", icon: Newspaper },
+      { href: "/comite", label: "Comité", icon: Users },
+      { href: "/contact", label: "Contact", icon: Mail },
+    ],
+    [canSeeFinance]
+  );
+
+  const mobileNavLinks = navLinks.filter((link) => link.href !== "/");
 
   // Fermer le menu utilisateur au changement de route
   useEffect(() => {
@@ -66,7 +79,6 @@ export function NavBar() {
     const THRESHOLD = 8;
 
     const handleScroll = () => {
-      // Desktop : on ne cache jamais
       if (window.innerWidth >= 1024) {
         setHideTopBar(false);
         lastScrollY.current = window.scrollY;
@@ -98,9 +110,6 @@ export function NavBar() {
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
 
-  const role = (session?.user as any)?.role;
-  const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
-
   const userName =
     session?.user?.name || session?.user?.email || "Utilisateur";
   const userEmail = session?.user?.email ?? "";
@@ -118,10 +127,6 @@ export function NavBar() {
 
   return (
     <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
-      {/* ── Ligne supérieure : logo · marque · thème · compte ──
-          CORRECTION ICI : on utilise "overflow-visible" par défaut pour que le
-          menu déroulant s'affiche bien vers le bas, et "overflow-hidden" 
-          uniquement quand la barre se rétracte au scroll. */}
       <div
         className={cn(
           "transition-[max-height,opacity] duration-300 ease-in-out",
@@ -205,7 +210,6 @@ export function NavBar() {
                 </button>
 
                 {userMenuOpen && (
-                  /* TON STYLE D'ORIGINE EST RESTAURÉ ICI */
                   <div className="absolute right-0 mt-2 w-64 rounded-2xl border bg-card p-2 shadow-xl z-[100]">
                     <div className="rounded-xl border bg-muted p-3">
                       <p className="text-sm font-semibold truncate">
@@ -249,6 +253,22 @@ export function NavBar() {
                         </Link>
                       )}
 
+                      {canSeeFinance && (
+                        <Link
+                          href="/finance"
+                          onClick={() => setUserMenuOpen(false)}
+                          className={cn(
+                            "flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition",
+                            isActive("/finance")
+                              ? "bg-primary/10 font-medium text-primary"
+                              : "hover:bg-accent"
+                          )}
+                        >
+                          <Wallet size={16} className="text-primary" />
+                          Finance du comité
+                        </Link>
+                      )}
+
                       <Link
                         href="/profil"
                         onClick={() => setUserMenuOpen(false)}
@@ -284,7 +304,7 @@ export function NavBar() {
         </div>
       </div>
 
-      {/* ── Barre mobile : uniquement les icônes (sans Accueil) ── */}
+      {/* Barre mobile */}
       <div className="border-t bg-background/90 lg:hidden">
         <nav className="container flex items-center justify-around gap-1 py-2">
           {mobileNavLinks.map((link) => {
@@ -297,7 +317,7 @@ export function NavBar() {
                 aria-label={link.label}
                 title={link.label}
                 className={cn(
-                  "flex flex-col items-center gap-0.5 rounded-2xl px-3 py-1 text-xs transition",
+                  "flex flex-col items-center gap-0.5 rounded-2xl px-2.5 py-1 text-xs transition",
                   active
                     ? "font-semibold text-primary"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground"

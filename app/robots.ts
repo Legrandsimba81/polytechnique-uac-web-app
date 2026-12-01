@@ -16,6 +16,7 @@ export default function robots(): MetadataRoute.Robots {
           "/login",
           "/profil",
           "/mon-espace",
+          "/finance",       // ← ajout
         ],
       },
     ],
