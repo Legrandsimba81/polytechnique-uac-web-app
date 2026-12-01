@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { ProjectCard } from "@/components/project/project-card";
@@ -38,10 +39,21 @@ export default async function InnovationPage({
     ];
   }
 
-  const orderBy =
-    sort === "popular"
-      ? { likes: { _count: "desc" as const } }
-      : { publishedAt: "desc" as const };
+  // ─── Tri multi-niveaux ─────────────────────────────
+  // "recent" : date d'abord, puis likes en tiebreak
+  // Défaut / "popular" : likes → commentaires → vues → date
+  const orderBy: Prisma.ProjectOrderByWithRelationInput[] =
+    sort === "recent"
+      ? [
+          { publishedAt: "desc" },
+          { likes: { _count: "desc" } },
+        ]
+      : [
+          { likes: { _count: "desc" } },
+          { comments: { _count: "desc" } },
+          { viewCount: "desc" },
+          { publishedAt: "desc" },
+        ];
 
   const projects = await prisma.project.findMany({
     where,
@@ -84,7 +96,7 @@ export default async function InnovationPage({
         initialQ={q ?? ""}
         initialDept={dept ?? "ALL"}
         initialType={type ?? "ALL"}
-        initialSort={sort ?? "recent"}
+        initialSort={sort ?? "popular"}   // ← défaut = populaire
       />
 
       {projects.length === 0 && (

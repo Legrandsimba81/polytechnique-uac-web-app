@@ -21,7 +21,6 @@ import {
   Settings,
   Menu,
   X,
-  Home,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -190,18 +189,15 @@ function NavContent({
   const visibleSuper = superAdminEntries.filter((e) => e.roles.includes(role));
 
   return (
-    <div className="flex flex-col min-h-full p-4 gap-1">
-      {/* Logo (haut) */}
-      <div className="shrink-0 pb-4 mb-2 border-b border-border">
+    <div className="flex min-h-full flex-col gap-1 p-4">
+      <div className="mb-2 shrink-0 border-b border-border pb-4">
         <Logo />
       </div>
 
-      {/* Label Admin Panel */}
       <div className="px-2 py-2 text-sm font-semibold tracking-tight text-foreground">
         Admin Panel
       </div>
 
-      {/* Liens admin */}
       <div className="flex flex-col gap-1">
         {visibleEntries.map((entry) => {
           if (!isGroup(entry)) {
@@ -235,7 +231,7 @@ function NavContent({
                 type="button"
                 onClick={() => toggleGroup(entry.label)}
                 className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors w-full",
+                  "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                   hasActiveChild
                     ? "text-primary"
                     : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
@@ -281,10 +277,8 @@ function NavContent({
         })}
       </div>
 
-      {/* Spacer : pousse super admin + profil vers le bas */}
-      <div className="flex-1 min-h-6" />
+      <div className="min-h-6 flex-1" />
 
-      {/* Section Super Admin */}
       {visibleSuper.length > 0 && (
         <div className="flex flex-col gap-1">
           <div className="px-2 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -313,8 +307,7 @@ function NavContent({
         </div>
       )}
 
-      {/* Profil + retour site (bas) */}
-      <div className="mt-4 pt-3 border-t border-border flex flex-col gap-1">
+      <div className="mt-4 flex flex-col gap-1 border-t border-border pt-3">
         <Link
           href="/profil"
           onClick={onNavigate}
@@ -360,7 +353,7 @@ export function AdminSidebar({ role }: { role: Role }) {
             onClick={() => setOpen(false)}
           />
           <aside className="relative z-10 flex h-full w-3/4 max-w-xs flex-col overflow-hidden border-r border-border bg-card shadow-xl">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3 shrink-0">
+            <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Navigation
               </span>
@@ -384,8 +377,8 @@ export function AdminSidebar({ role }: { role: Role }) {
         </div>
       )}
 
-      {/* Sidebar desktop : sticky, indépendante du scroll de la page */}
-      <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] shrink-0 flex-col overflow-hidden border-r border-border bg-card md:flex">
+      {/* Sidebar desktop : fixe, hauteur viewport complète, largeur 240px */}
+      <aside className="hidden h-screen w-60 shrink-0 flex-col overflow-hidden border-r border-border bg-card md:flex">
         <div className="flex-1 overflow-y-auto">
           <NavContent role={role} pathname={pathname} />
         </div>

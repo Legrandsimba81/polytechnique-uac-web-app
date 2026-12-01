@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { NavBar } from "@/components/layout/nav-bar";
+import { AdminTopbar } from "@/components/admin/admin-topbar";
+
+export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({
   children,
@@ -16,12 +18,18 @@ export default async function AdminLayout({
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/* <NavBar /> */}
-      <div className="flex min-h-[calc(100vh-4rem)] flex-col md:grid md:grid-cols-[240px_1fr]">
-        <AdminSidebar role={role} />
-        <main className="min-w-0 flex-1 bg-background p-6 md:p-10">
-          <div className="container">{children}</div>
+    <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+      {/* Sidebar : fixe, hauteur viewport */}
+      <AdminSidebar role={role} />
+
+      {/* Colonne de droite : topbar sticky + contenu scrollable */}
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <AdminTopbar role={role} />
+
+        <main className="flex-1 overflow-y-auto bg-background">
+          <div className="p-6 md:p-10">
+            <div className="container">{children}</div>
+          </div>
         </main>
       </div>
     </div>

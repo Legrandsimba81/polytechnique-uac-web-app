@@ -37,7 +37,7 @@ export function InnovationFilters({
       if (
         !v ||
         v === "ALL" ||
-        (k === "sort" && v === "recent") ||
+        (k === "sort" && v === "popular") ||   // ← "popular" est le défaut, on ne le met pas dans l'URL
         (k === "q" && v === "")
       ) {
         params.delete(k);
@@ -105,8 +105,8 @@ export function InnovationFilters({
           }}
           className="rounded-md border px-3 py-2 text-sm bg-background"
         >
+          <option value="popular">Plus appréciés</option>
           <option value="recent">Plus récents</option>
-          <option value="popular">Plus populaires</option>
         </select>
         <Button onClick={() => apply()} type="button">
           Rechercher
