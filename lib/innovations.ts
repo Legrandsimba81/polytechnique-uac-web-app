@@ -46,6 +46,9 @@ export const PROJECT_FIELDS: Record<ProjectDepartment, ProjectField[]> = {
     { key: "database", label: "Base de données", type: "text", placeholder: "PostgreSQL, MongoDB, Firebase…" },
     { key: "hosting", label: "Hébergement / déploiement", type: "text", placeholder: "Vercel, AWS, Railway…" },
     { key: "platforms", label: "Plateformes cibles", type: "tags", placeholder: "Windows, macOS, Android, iOS, Linux…" },
+    // ── NOUVEAU ──
+    { key: "api", label: "APIs / Services externes", type: "text", placeholder: "Stripe, OpenAI, Twilio…" },
+    { key: "auth", label: "Authentification", type: "text", placeholder: "NextAuth, OAuth2, JWT…" },
   ],
   ARCHITECTURE: [
     { key: "surface", label: "Surface (m²)", type: "number", placeholder: "1500" },
@@ -147,6 +150,20 @@ export const IFRAME_WHITELIST = [
   "onrender.com",
   "railway.app",
 ];
+
+// ─── Maquette 3D ─────────────────────────────────────
+export const SUPPORTS_MODEL_3D: Record<ProjectDepartment, boolean> = {
+  GENIE_INFORMATIQUE: false,
+  ARCHITECTURE: true,
+  GENIE_CIVIL: true,
+  GENIE_ELECTRIQUE: false,
+};
+
+// Formats 3D acceptés (décodables nativement par <model-viewer>)
+export const MODEL_3D_ACCEPTED_FORMATS = ["glb", "gltf"] as const;
+export type Model3DFormat = (typeof MODEL_3D_ACCEPTED_FORMATS)[number];
+
+export const MODEL_3D_MAX_SIZE_MB = 50;
 
 export function canEmbedInIframe(url: string): boolean {
   try {

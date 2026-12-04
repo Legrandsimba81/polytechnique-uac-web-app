@@ -102,6 +102,62 @@ function parseCoverImage(raw: string | null): string | null {
   return null;
 }
 
+function parseCollaborators(
+  raw: string | null
+): { userId: string; roleLabel: string | null }[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    return parsed
+      .filter(
+        (x) =>
+          x &&
+          typeof x === "object" &&
+          typeof x.userId === "string" &&
+          x.userId.length > 0
+      )
+      .map((x) => ({
+        userId: x.userId as string,
+        roleLabel:
+          typeof x.roleLabel === "string" && x.roleLabel.trim()
+            ? x.roleLabel.trim()
+            : null,
+      }))
+      .filter((c) => {
+        if (seen.has(c.userId)) return false;
+        seen.add(c.userId);
+        return true;
+      });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Filtre : exclut l'auteur lui-même, garde uniquement les users existants,
+ * actifs, avec un rôle autorisé (STUDENT | ADMIN | SUPER_ADMIN | FINANCE).
+ */
+async function filterValidCollaborators(
+  raw: { userId: string; roleLabel: string | null }[],
+  authorId: string
+) {
+  const candidates = raw.filter((c) => c.userId !== authorId);
+  if (candidates.length === 0) return [];
+
+  const validUsers = await prisma.user.findMany({
+    where: {
+      id: { in: candidates.map((c) => c.userId) },
+      role: { in: ["STUDENT", "ADMIN", "SUPER_ADMIN", "FINANCE"] },
+      isActive: true,
+    },
+    select: { id: true },
+  });
+  const validIds = new Set(validUsers.map((u) => u.id));
+  return candidates.filter((c) => validIds.has(c.userId));
+}
+
 /**
  * Notifie les users en arrière-plan, une fois le projet persisté.
  */
@@ -135,6 +191,7 @@ function scheduleProjectNotification(
   });
 }
 
+
 export async function createProject(formData: FormData) {
   const user = await requireStudent();
 
@@ -160,6 +217,9 @@ export async function createProject(formData: FormData) {
     formData.get("secondaryImages") as string | null
   );
 
+  const model3d = parseModel3D(formData.get("model3d") as string | null);
+const supports3D = ["ARCHITECTURE", "GENIE_CIVIL"].includes(parsed.department);
+
   const links = {
     github: parsed.githubUrl || null,
     website: parsed.websiteUrl || null,
@@ -167,6 +227,11 @@ export async function createProject(formData: FormData) {
     video: parsed.videoUrl || null,
   };
   const hasLinks = Object.values(links).some((v) => v);
+
+  const collaborators = await filterValidCollaborators(
+  parseCollaborators(formData.get("collaborators") as string | null),
+  user.id
+);
 
   const project = await prisma.project.create({
     data: {
@@ -182,6 +247,9 @@ export async function createProject(formData: FormData) {
       authorId: user.id,
       status: "PUBLISHED",
       coverImage,
+      model3dUrl: supports3D && model3d ? model3d.url : null,
+      model3dPublicId: supports3D && model3d ? model3d.publicId : null,
+      model3dFormat: supports3D && model3d ? model3d.format : null,
     },
   });
 
@@ -195,6 +263,17 @@ export async function createProject(formData: FormData) {
       })),
     });
   }
+
+  if (collaborators.length > 0) {
+  await prisma.projectCollaborator.createMany({
+    data: collaborators.map((c, i) => ({
+      projectId: project.id,
+      userId: c.userId,
+      roleLabel: c.roleLabel,
+      order: i,
+    })),
+  });
+}
 
   // 📨 Notification email
   if (project.status === "PUBLISHED") {
@@ -249,9 +328,16 @@ export async function updateProject(formData: FormData) {
     formData.get("secondaryImages") as string | null
   );
 
+  const newModel3d = parseModel3D(formData.get("model3d") as string | null);
+const supports3D = ["ARCHITECTURE", "GENIE_CIVIL"].includes(parsed.department);
+
   // Détecte l'ancienne couverture si elle a été remplacée
   const oldCover = project.coverImage;
   const coverChanged = oldCover && newCover && oldCover !== newCover;
+
+  // Détecte si l'ancienne maquette est remplacée/supprimée
+const oldModel3dPublicId = project.model3dPublicId;
+const model3dChanged = oldModel3dPublicId && oldModel3dPublicId !== newModel3d?.publicId;
 
   await prisma.project.update({
     where: { id },
@@ -265,6 +351,9 @@ export async function updateProject(formData: FormData) {
       metadata: parseMetadata(parsed.metadata),
       links,
       ...(newCover ? { coverImage: newCover } : {}),
+      model3dUrl: supports3D && newModel3d ? newModel3d.url : null,
+      model3dPublicId: supports3D && newModel3d ? newModel3d.publicId : null,
+      model3dFormat: supports3D && newModel3d ? newModel3d.format : null,
     },
   });
 
@@ -284,6 +373,23 @@ export async function updateProject(formData: FormData) {
     });
   }
 
+  const collaborators = await filterValidCollaborators(
+  parseCollaborators(formData.get("collaborators") as string | null),
+  user.id
+);
+
+await prisma.projectCollaborator.deleteMany({ where: { projectId: id } });
+if (collaborators.length > 0) {
+  await prisma.projectCollaborator.createMany({
+    data: collaborators.map((c, i) => ({
+      projectId: id,
+      userId: c.userId,
+      roleLabel: c.roleLabel,
+      order: i,
+    })),
+  });
+}
+
   // Nettoyage Cloudinary (best-effort, en arrière-plan)
   after(async () => {
     // Ancienne couverture remplacée
@@ -296,6 +402,10 @@ export async function updateProject(formData: FormData) {
       const publicId = extractPublicId(img.url);
       if (publicId) await destroyCloudinaryAsset(publicId);
     }
+    // Ancienne maquette 3D
+    if (model3dChanged && oldModel3dPublicId) {
+    await destroyCloudinaryAsset(oldModel3dPublicId);
+  }
   });
 
   revalidatePath("/innovation");
@@ -324,6 +434,11 @@ export async function deleteOwnProject(id: string) {
     ...project.images.map((i) => i.url),
   ].filter(Boolean) as string[];
 
+  // On utilise directement le publicId stocké pour la 3D
+const model3dPublicIdToDelete = project.model3dPublicId;
+
+await prisma.project.delete({ where: { id } });
+
   await prisma.project.delete({ where: { id } });
 
   // Nettoyage Cloudinary (best-effort, en arrière-plan)
@@ -332,6 +447,9 @@ export async function deleteOwnProject(id: string) {
       const publicId = extractPublicId(url);
       if (publicId) await destroyCloudinaryAsset(publicId);
     }
+    if (model3dPublicIdToDelete) {
+    await destroyCloudinaryAsset(model3dPublicIdToDelete);
+  }
   });
 
   revalidatePath("/innovation");
@@ -392,4 +510,56 @@ export async function deleteProjectComment(formData: FormData) {
 
   await prisma.projectComment.delete({ where: { id } });
   revalidatePath(`/innovation/${slug}`);
+}
+
+function parseModel3D(raw: string | null): {
+  url: string;
+  publicId: string;
+  format: string;
+} | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      typeof parsed.url === "string" &&
+      parsed.url.length > 0
+    ) {
+      return {
+        url: parsed.url,
+        publicId: parsed.publicId ?? "",
+        format: parsed.format ?? "glb",
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+// ─── Collaborateurs : recherche ──────────────────
+export async function searchUsersForCollab(query: string) {
+  const user = await requireStudent();
+  const q = query.trim();
+  if (q.length < 2) return [];
+
+  return prisma.user.findMany({
+    where: {
+      AND: [
+        { id: { not: user.id } },
+        { role: { in: ["STUDENT", "ADMIN", "SUPER_ADMIN", "FINANCE"] } },
+        { isActive: true },
+        {
+          OR: [
+            { name: { contains: q, mode: "insensitive" } },
+            { email: { contains: q, mode: "insensitive" } },
+          ],
+        },
+      ],
+    },
+    select: { id: true, name: true, email: true, image: true, role: true },
+    orderBy: { name: "asc" },
+    take: 8,
+  });
 }

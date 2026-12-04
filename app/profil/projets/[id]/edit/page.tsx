@@ -19,7 +19,15 @@ export default async function EditProjectPage({
 
   const project = await prisma.project.findUnique({
     where: { id },
-    include: { images: { orderBy: { order: "asc" } } },
+    include: {
+      images: { orderBy: { order: "asc" } },
+      collaborators: {
+        orderBy: { order: "asc" },
+        include: {
+          user: { select: { id: true, name: true, email: true, image: true } },
+        },
+      },
+    },
   });
   if (!project) notFound();
 
@@ -51,6 +59,16 @@ export default async function EditProjectPage({
             id: i.id,
             url: i.url,
             caption: i.caption,
+          })),
+          model3dUrl: project.model3dUrl,
+          model3dPublicId: project.model3dPublicId,
+          model3dFormat: project.model3dFormat,
+          collaborators: project.collaborators.map((c) => ({
+            userId: c.userId,
+            name: c.user.name,
+            email: c.user.email,
+            image: c.user.image,
+            roleLabel: c.roleLabel ?? "",
           })),
         }}
       />

@@ -1,0 +1,434 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  X,
+  Search,
+  MessageCircle,
+  ExternalLink,
+  Send,
+  RefreshCw,
+  WifiOff,
+} from "lucide-react";
+import Link from "next/link";
+import { useChat } from "ai/react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  SITE_FAQ,
+  CONTEXT_SUGGESTIONS,
+  type FaqItem,
+} from "@/lib/site-agent/faq";
+import { searchFaq } from "@/lib/site-agent/search";
+import { MarkdownContent } from "./markdown-content";
+import { cn } from "@/lib/utils";
+
+type Tab = "faq" | "chat";
+
+export function SiteAgentPanel({
+  open,
+  onClose,
+  aiEnabled,
+  currentPath,
+}: {
+  open: boolean;
+  onClose: () => void;
+  aiEnabled: boolean;
+  currentPath: string;
+}) {
+  const [tab, setTab] = useState<Tab>(aiEnabled ? "chat" : "faq");
+  const [query, setQuery] = useState("");
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [initialMessages, setInitialMessages] = useState<any[]>([]);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState(false);
+
+  useEffect(() => {
+    if (!open || !aiEnabled || conversationId) return;
+    setStarting(true);
+    setStartError(false);
+    fetch("/api/site-agent/start", { method: "POST" })
+      .then((r) => {
+        if (!r.ok) throw new Error(`start ${r.status}`);
+        return r.json();
+      })
+      .then((data) => {
+        setConversationId(data.conversationId);
+        setInitialMessages(data.messages ?? []);
+      })
+      .catch((err) => {
+        console.error("[site-agent] start failed:", err);
+        setStartError(true);
+      })
+      .finally(() => setStarting(false));
+  }, [open, aiEnabled, conversationId]);
+
+  const contextFaqIds = CONTEXT_SUGGESTIONS[currentPath] ?? [];
+
+  const suggestions: FaqItem[] = useMemo(() => {
+    if (query.trim()) return searchFaq(query, 6).map((r) => r.item);
+    if (contextFaqIds.length > 0) {
+      return contextFaqIds
+        .map((id) => SITE_FAQ.find((f) => f.id === id))
+        .filter(Boolean) as FaqItem[];
+    }
+    return SITE_FAQ.slice(0, 6);
+  }, [query, contextFaqIds]);
+
+  if (!open) return null;
+
+  const showChat = aiEnabled && tab === "chat";
+  const showFaq = !aiEnabled || tab === "faq";
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-40 bg-black/20"
+        onClick={onClose}
+        aria-hidden
+      />
+      <div className="fixed bottom-4 right-4 z-50 w-[360px] max-w-[calc(100vw-2rem)] h-[560px] max-h-[calc(100vh-2rem)] rounded-2xl border bg-background shadow-2xl flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b px-3 py-2 shrink-0">
+          <div className="flex items-center gap-2">
+            <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center">
+              <MessageCircle className="h-4 w-4 text-primary" />
+            </div>
+            <div>
+              <p className="text-md font-semibold leading-tight">
+                <span className="text-primary">Octavia</span> IA
+              </p>
+              <p className="text-[8px] text-muted-foreground">
+                Aide sur le site
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-1 hover:bg-accent"
+            aria-label="Fermer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Tabs */}
+        {aiEnabled && (
+          <div className="flex border-b shrink-0">
+            <button
+              type="button"
+              onClick={() => setTab("chat")}
+              className={cn(
+                "flex-1 py-2 text-xs font-medium transition",
+                tab === "chat"
+                  ? "border-b-2 border-primary text-primary"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              Chat
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("faq")}
+              className={cn(
+                "flex-1 py-2 text-xs font-medium transition",
+                tab === "faq"
+                  ? "border-b-2 border-primary text-primary"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              FAQ
+            </button>
+          </div>
+        )}
+
+        {/* Chat */}
+        <div
+          className={cn(
+            "flex-1 flex flex-col overflow-hidden",
+            showChat ? "flex" : "hidden"
+          )}
+        >
+          {starting ? (
+            <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
+              Connexion…
+            </div>
+          ) : startError ? (
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 p-4 text-center">
+              <WifiOff className="h-8 w-8 text-muted-foreground" />
+              <p className="text-xs text-muted-foreground">
+                Impossible de démarrer la conversation.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setStartError(false);
+                  setConversationId(null);
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5 mr-1" /> Réessayer
+              </Button>
+            </div>
+          ) : conversationId ? (
+            <ChatTab
+              conversationId={conversationId}
+              initialMessages={initialMessages}
+              suggestions={suggestions}
+            />
+          ) : null}
+        </div>
+
+        {/* FAQ */}
+        <div
+          className={cn(
+            "flex-1 flex flex-col overflow-hidden",
+            showFaq ? "flex" : "hidden"
+          )}
+        >
+          <FaqTab
+            query={query}
+            onQueryChange={setQuery}
+            suggestions={suggestions}
+            onClose={onClose}
+          />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function FaqTab({
+  query,
+  onQueryChange,
+  suggestions,
+  onClose,
+}: {
+  query: string;
+  onQueryChange: (v: string) => void;
+  suggestions: FaqItem[];
+  onClose: () => void;
+}) {
+  return (
+    <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="p-3">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="Chercher une aide..."
+            className="pl-8 h-8 text-sm"
+          />
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-2">
+        {suggestions.length === 0 && (
+          <p className="text-xs text-muted-foreground text-center py-6">
+            Aucune réponse. Essayez avec d&apos;autres mots.
+          </p>
+        )}
+        {suggestions.map((item) => (
+          <details key={item.id} className="rounded-lg border bg-card p-2 group">
+            <summary className="cursor-pointer text-xs font-medium list-none flex items-start justify-between gap-2">
+              <span>{item.question}</span>
+              <span className="text-muted-foreground group-open:rotate-90 transition">
+                ›
+              </span>
+            </summary>
+            <div className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+              {item.answer}
+              {item.href && (
+                <Link
+                  href={item.href}
+                  onClick={onClose}
+                  className="mt-1 inline-flex items-center gap-1 text-primary hover:underline"
+                >
+                  Ouvrir <ExternalLink className="h-3 w-3" />
+                </Link>
+              )}
+            </div>
+          </details>
+        ))}
+      </div>
+
+      <div className="border-t px-3 py-2 text-[10px] text-muted-foreground text-center">
+        Une question plus complexe ? Ouvrez l&apos;onglet Chat.
+      </div>
+    </div>
+  );
+}
+
+function ChatTab({
+  conversationId,
+  initialMessages,
+  suggestions,
+}: {
+  conversationId: string;
+  initialMessages: any[];
+  suggestions: FaqItem[];
+}) {
+  const {
+    messages,
+    input,
+    handleInputChange,
+    handleSubmit,
+    isLoading,
+    error,
+    reload,
+    append,
+    stop,
+  } = useChat({
+    api: "/api/site-agent",
+    body: { conversationId },
+    initialMessages,
+    onResponse: async (response) => {
+      if (!response.ok) {
+        try {
+          const text = await response.text();
+          console.error("[chat] HTTP", response.status, "→", text);
+        } catch {
+          console.error("[chat] HTTP", response.status);
+        }
+      }
+    },
+    onError: (err) => {
+      console.error("[chat] error:", err);
+    },
+  });
+
+  const isRateLimited = error?.message?.toLowerCase().includes("limite");
+  const canRetry = !!error && !isRateLimited;
+  const errorMessage = !error
+    ? null
+    : error.message && error.message.length > 5
+      ? error.message.slice(0, 200)
+      : "Erreur IA temporaire. Réessayez.";
+
+  return (
+    <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        {messages.length === 0 && (
+          <div className="space-y-3">
+            <div className="rounded-lg bg-primary/5 border border-primary/20 p-3">
+              <p className="text-xs">
+                Bonjour 👋 Je suis Octavia IA, votre assistante sur le site. Je
+                peux vous renseigner sur les étudiants, projets, articles,
+                portfolios, comité et contributions. Comment puis-je vous
+                aider ?
+              </p>
+            </div>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground px-1">
+              Suggestions
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {suggestions.slice(0, 4).map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => append({ role: "user", content: s.question })}
+                  disabled={isLoading}
+                  className="text-[11px] rounded-full border bg-card px-2.5 py-1 hover:bg-accent transition disabled:opacity-50"
+                >
+                  {s.question}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {messages.map((m) => {
+          const isUser = m.role === "user";
+          return (
+            <div
+              key={m.id}
+              className={cn("flex", isUser ? "justify-end" : "justify-start")}
+            >
+              <div
+                className={cn(
+                  "max-w-[85%] rounded-2xl px-3 py-1.5 text-xs",
+                  isUser
+                    ? "bg-primary text-primary-foreground whitespace-pre-wrap"
+                    : "bg-muted"
+                )}
+              >
+                {isUser ? (
+                  m.content
+                ) : m.content ? (
+                  <MarkdownContent content={m.content} />
+                ) : (
+                  "…"
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        {isLoading && messages[messages.length - 1]?.role === "user" && (
+          <div className="flex justify-start">
+            <div className="bg-muted rounded-2xl px-3 py-1.5 text-xs">
+              <span className="inline-flex gap-1">
+                <span className="w-1 h-1 rounded-full bg-foreground/40 animate-bounce" />
+                <span className="w-1 h-1 rounded-full bg-foreground/40 animate-bounce [animation-delay:0.15s]" />
+                <span className="w-1 h-1 rounded-full bg-foreground/40 animate-bounce [animation-delay:0.3s]" />
+              </span>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-2 text-[11px] text-destructive flex items-start justify-between gap-2">
+            <span className="flex-1 break-words">{errorMessage}</span>
+            {canRetry && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => reload()}
+                className="h-6 px-2 text-[10px] shrink-0"
+              >
+                <RefreshCw className="h-3 w-3 mr-1" /> Réessayer
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
+        className="border-t p-2 flex gap-1.5 shrink-0"
+      >
+        <Input
+          value={input}
+          onChange={handleInputChange}
+          placeholder="Votre question…"
+          disabled={isLoading}
+          className="h-8 text-sm"
+        />
+        {isLoading ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => stop()}
+            className="h-8 px-2"
+            title="Arrêter"
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            size="sm"
+            disabled={!input.trim()}
+            className="h-8 w-8 p-0"
+          >
+            <Send className="h-3.5 w-3.5" />
+          </Button>
+        )}
+      </form>
+    </div>
+  );
+}

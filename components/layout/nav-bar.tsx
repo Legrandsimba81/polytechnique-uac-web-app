@@ -13,6 +13,7 @@ import {
   Wallet,
   Lightbulb,
   LogOut,
+  Briefcase,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
@@ -43,12 +44,13 @@ export function NavBar() {
     () => [
       { href: "/", label: "Accueil", icon: Home },
       { href: "/innovation", label: "Innovation", icon: Lightbulb },
+      { href: "/portfolios", label: "Portfolios", icon: Briefcase },
       ...(canSeeFinance
         ? [{ href: "/finance", label: "Finance", icon: Wallet }]
         : []),
       { href: "/articles", label: "Articles", icon: Newspaper },
       { href: "/comite", label: "Comité", icon: Users },
-      { href: "/contact", label: "Contact", icon: Mail },
+      
     ],
     [canSeeFinance]
   );

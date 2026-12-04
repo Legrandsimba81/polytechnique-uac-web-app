@@ -46,6 +46,12 @@ model User {
   projects        Project[]        @relation("ProjectAuthor")
   projectLikes    ProjectLike[]
   projectComments ProjectComment[]
+  // ── Agent IA ──
+  agentConversations AgentConversation[] @relation("AgentConversations")
+
+  portfolio           Portfolio?
+  collaborations      ProjectCollaborator[]  @relation("UserCollaborations")
+  portfolioRatings    PortfolioRating[]
 
   createdContributions Contribution[] @relation("ContributionAuthor")
   createdExpenses      Expense[]      @relation("ExpenseAuthor")
@@ -510,6 +516,14 @@ model Project {
   likes    ProjectLike[]
   comments ProjectComment[]
 
+  model3dUrl    String?   // URL Cloudinary (resource_type = "raw")
+  model3dFormat String?   // "glb" | "gltf"
+  model3dSize   Int?      // octets, post-compression
+  model3dPublicId String? // pour cleanup Cloudinary
+
+  collaborators    ProjectCollaborator[]
+  portfolioWorks   PortfolioWork[] @relation("PortfolioWorkProject")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -554,6 +568,111 @@ model ProjectComment {
   @@index([projectId, createdAt])
 }
 
+// ═══════════════════ PORTFOLIO ═══════════════════
+
+model Portfolio {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  slug         String   @unique
+  headline     String?           // ex. "Étudiant en Génie Informatique — L3"
+  bio          String?  @db.Text
+  avatar       String?
+  coverImage   String?
+  cvUrl        String?           // PDF Cloudinary
+  cvPublicId   String?           // pour cleanup
+  // ── CV généré (Phase 5B) ─────────────────────
+  cvTemplate   String    @default("modern")
+  cvData       Json?
+  cvUpdatedAt  DateTime?
+  cvVisibility String    @default("public")
+
+  // Contact
+  contactEmail String?
+  phone        String?
+  location     String?
+  website      String?
+
+  // Réseaux
+  github       String?
+  linkedin     String?
+  twitter      String?
+
+  skills       String[]          // tags de compétences
+
+  isPublic     Boolean  @default(true)
+  viewCount    Int      @default(0)
+
+  // ── Notes 1–5 (dénormalisées pour tri rapide) ─────
+  ratingSum    Int      @default(0)   // somme de toutes les notes
+  ratingCount  Int      @default(0)   // nb de votants
+  averageRating Float   @default(0)   // ratingSum / ratingCount (0 si count=0)
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  works        PortfolioWork[]
+  ratings      PortfolioRating[]
+
+  @@index([isPublic, averageRating, ratingCount])
+  @@index([isPublic, createdAt])
+}
+
+model PortfolioRating {
+  id          String    @id @default(cuid())
+  portfolioId String
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  value       Int       // 1..5 — validé côté serveur (Zod)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([portfolioId, userId])
+  @@index([portfolioId])
+}
+
+model PortfolioWork {
+  id          String    @id @default(cuid())
+  portfolioId String
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  title       String
+  description String?   @db.Text
+  imageUrl    String?
+  externalUrl String?
+  order       Int       @default(0)
+
+  // Lien optionnel vers un Project existant (affiche le badge département)
+  projectId   String?
+  project     Project?  @relation("PortfolioWorkProject", fields: [projectId], references: [id], onDelete: SetNull)
+
+  createdAt   DateTime  @default(now())
+
+  @@index([portfolioId, order])
+}
+
+// ═══════════════════ COLLABORATEURS ═══════════════════
+
+model ProjectCollaborator {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation("UserCollaborations", fields: [userId], references: [id], onDelete: Cascade)
+
+  roleLabel   String?  // ex. "Co-développeur", "Designer 3D", "Chef de projet"
+  order       Int      @default(0)
+
+  createdAt   DateTime @default(now())
+
+  @@unique([projectId, userId])
+  @@index([projectId])
+  @@index([userId])
+}
+
 model ContactMessage {
   id        String   @id @default(cuid())
   name      String
@@ -565,4 +684,48 @@ model ContactMessage {
   createdAt DateTime @default(now())
 
   @@index([isRead, createdAt])
+}
+
+// ═══════════════════ SITE AGENT ═══════════════════
+
+enum AgentConversationStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+model AgentConversation {
+  id           String   @id @default(cuid())
+
+  // Identité : soit un user connecté, soit un visiteur anonyme (cookie token)
+  userId       String?
+  user         User?    @relation("AgentConversations", fields: [userId], references: [id], onDelete: SetNull)
+  visitorToken String?  // UUID stocké en cookie httpOnly
+
+  title        String?  // auto-généré depuis le 1er message
+  status       AgentConversationStatus @default(ACTIVE)
+  messageCount Int      @default(0)
+  lastMessageAt DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages AgentMessage[]
+
+  @@index([userId, lastMessageAt])
+  @@index([visitorToken, lastMessageAt])
+  @@index([status, lastMessageAt])
+}
+
+model AgentMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   AgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  role           String   // "user" | "assistant"
+  content        String   @db.Text
+  toolCalls      Json?    // trace d'audit des tools appelés
+
+  createdAt DateTime @default(now())
+
+  @@index([conversationId, createdAt])
 }

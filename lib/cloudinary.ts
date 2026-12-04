@@ -40,6 +40,14 @@ export async function destroyCloudinaryAsset(publicId: string) {
   }
 }
 
+export async function destroyCloudinaryRawAsset(publicId: string) {
+  try {
+    await cloudinary.uploader.destroy(publicId, { resource_type: "raw" });
+  } catch (err) {
+    console.error("[cloudinary] destroy raw failed:", err);
+  }
+}
+
 export function extractPublicId(url: string): string | null {
   const match = url.match(/\/upload\/(?:v\d+\/)?(.+?)(?:\.[a-z0-9]+)?$/i);
   return match?.[1] ?? null;

@@ -221,6 +221,15 @@ export default async function UserProfilePage() {
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-bold">Mes projets</h2>
+          <div className="items-center space-x-2">
+          {canPublishProject &&(
+              <Button asChild>
+                <Link href="/profil/portfolio/new">
+                <Plus className="h-4 w-4 mr-1" />
+                  Créer mon portfolio
+                </Link>
+              </Button>
+            )}
           {canPublishProject && (
             <Button asChild>
               <Link href="/profil/projets/new">
@@ -229,6 +238,7 @@ export default async function UserProfilePage() {
               </Link>
             </Button>
           )}
+          </div>
         </div>
 
         {projects.length === 0 && (

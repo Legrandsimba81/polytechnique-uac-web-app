@@ -114,7 +114,6 @@ export function AdminTopbar({ role }: { role: Role }) {
         <Button asChild variant="ghost" size="sm">
           <Link href="/" title="Retour au site">
             <Home className="h-4 w-4" />
-            <span className="ml-1.5 hidden sm:inline">Site</span>
           </Link>
         </Button>
       </div>

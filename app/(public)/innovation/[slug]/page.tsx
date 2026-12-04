@@ -20,6 +20,7 @@ import { ProjectCommentSection } from "./comment-section";
 import { ShareMenu } from "@/components/shared/share-menu";
 import { cn } from "@/lib/utils";
 import { DeleteOwnProjectButton } from "./delete-button";
+import { Model3DViewer } from "@/components/project/model3d-viewer";
 
 const BASE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -44,15 +45,15 @@ export async function generateMetadata({
       url,
       images: p.coverImage
         ? [
-            {
-              url: p.coverImage.startsWith("http")
-                ? p.coverImage
-                : `${BASE_URL}${p.coverImage}`,
-              width: 1200,
-              height: 630,
-              alt: p.title,
-            },
-          ]
+          {
+            url: p.coverImage.startsWith("http")
+              ? p.coverImage
+              : `${BASE_URL}${p.coverImage}`,
+            width: 1200,
+            height: 630,
+            alt: p.title,
+          },
+        ]
         : undefined,
     },
   };
@@ -74,6 +75,20 @@ export default async function ProjectDetailPage({
     include: {
       author: { select: { id: true, name: true, email: true, image: true } },
       images: { orderBy: { order: "asc" } },
+      collaborators: {
+        orderBy: { order: "asc" },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              image: true,
+              portfolio: { select: { slug: true } },
+            },
+          },
+        },
+      },
       _count: { select: { likes: true, comments: true } },
       likes: userId ? { where: { userId }, select: { id: true } } : false,
     },
@@ -89,7 +104,7 @@ export default async function ProjectDetailPage({
 
   prisma.project
     .update({ where: { id: project.id }, data: { viewCount: { increment: 1 } } })
-    .catch(() => {});
+    .catch(() => { });
 
   const liked = userId ? (project as any).likes?.length > 0 : false;
   const isAuthor = project.authorId === userId;
@@ -128,15 +143,15 @@ export default async function ProjectDetailPage({
             </div>
           )}
 
-          
-      <div className="flex items-center justify-between gap-4">
-        <BackButton
-          fallbackHref="/innovation"
-          label="Mes projets"
-          variant="outline"
-        />
-      </div>
-      
+
+          <div className="flex items-center justify-between gap-4">
+            <BackButton
+              fallbackHref="/innovation"
+              label="Mes projets"
+              variant="outline"
+            />
+          </div>
+
 
           {project.coverImage && (
             <img
@@ -144,6 +159,17 @@ export default async function ProjectDetailPage({
               alt={project.title}
               className="w-full rounded-xl max-h-[500px] object-cover"
             />
+          )}
+
+          {project.model3dUrl && (
+            <section className="space-y-3 pt-2">
+              <h2 className="text-lg font-semibold">🧊 Maquette 3D interactive</h2>
+              <Model3DViewer
+                src={project.model3dUrl}
+                poster={project.coverImage ?? undefined}
+                alt={project.title}
+              />
+            </section>
           )}
 
           <div className="space-y-3">
@@ -202,6 +228,50 @@ export default async function ProjectDetailPage({
                 </p>
               </div>
             </div>
+
+            {project.collaborators.length > 0 && (
+              <section className="space-y-2 pt-2">
+                <h3 className="text-sm font-semibold text-muted-foreground">
+                  Collaborateurs
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {project.collaborators.map((c) => {
+                    const name = c.user.name ?? c.user.email ?? "Étudiant";
+                    const slug = c.user.portfolio?.slug;
+                    const inner = (
+                      <>
+                        <Avatar name={name} src={c.user.image} size={32} />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium leading-tight">{name}</p>
+                          {c.roleLabel && (
+                            <p className="truncate text-xs text-muted-foreground">
+                              {c.roleLabel}
+                            </p>
+                          )}
+                        </div>
+                      </>
+                    );
+
+                    return slug ? (
+                      <Link
+                        key={c.id}
+                        href={`/portfolio/${slug}`}
+                        className="flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 transition hover:bg-accent"
+                      >
+                        {inner}
+                      </Link>
+                    ) : (
+                      <div
+                        key={c.id}
+                        className="flex items-center gap-2 rounded-full border bg-card px-3 py-1.5"
+                      >
+                        {inner}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {project.tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
