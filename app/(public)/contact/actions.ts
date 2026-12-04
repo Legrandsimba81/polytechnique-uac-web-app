@@ -12,7 +12,10 @@ const contactSchema = z.object({
   email: z.string().email("Email invalide.").max(200),
   phone: z.string().max(30).optional().or(z.literal("")),
   subject: z.string().min(3, "Le sujet est requis.").max(200),
-  message: z.string().min(10, "Le message doit contenir au moins 10 caractères.").max(5000),
+  message: z
+    .string()
+    .min(10, "Le message doit contenir au moins 10 caractères.")
+    .max(5000),
 });
 
 export type ContactFormResult =
@@ -65,7 +68,11 @@ export async function submitContactMessage(
     return { ok: true };
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return { ok: false, error: err.errors[0]?.message ?? "Données invalides." };
+      // ✅ Zod 4 : `.issues` (l'alias `.errors` a été supprimé)
+      return {
+        ok: false,
+        error: err.issues[0]?.message ?? "Données invalides.",
+      };
     }
     console.error("[contact] Erreur:", err);
     return { ok: false, error: "Une erreur est survenue. Réessayez." };

@@ -52,12 +52,18 @@ export async function createCommittee(formData: FormData) {
     year: formData.get("year"),
   });
 
-  const active = await prisma.committee.findFirst({ where: { status: "ACTIVE" } });
+  const active = await prisma.committee.findFirst({
+    where: { status: "ACTIVE" },
+  });
   if (active) throw new Error("Un comité actif existe déjà. Archivez-le avant.");
 
   const committee = await prisma.committee.create({ data: parsed });
 
-  const standardMinistries: Array<{ kind: any; name: string; order: number }> = [
+  const standardMinistries: Array<{
+    kind: any;
+    name: string;
+    order: number;
+  }> = [
     { kind: "PLAN_FINANCE", name: MINISTRY_KIND_LABEL.PLAN_FINANCE, order: 1 },
     { kind: "AFFAIRES_SOCIALES", name: MINISTRY_KIND_LABEL.AFFAIRES_SOCIALES, order: 2 },
     { kind: "COMMUNICATION", name: MINISTRY_KIND_LABEL.COMMUNICATION, order: 3 },
@@ -151,15 +157,21 @@ export async function createMember(formData: FormData) {
 
   // Unicité des rôles du bureau (DELEGUE, DIR_CAB, etc.)
   if (
-    ["DELEGUE", "DIR_CAB", "VICE_DELEGUE", "SECRETAIRE_GENERAL", "TRESORIER"].includes(
-      parsed.role
-    )
+    [
+      "DELEGUE",
+      "DIR_CAB",
+      "VICE_DELEGUE",
+      "SECRETAIRE_GENERAL",
+      "TRESORIER",
+    ].includes(parsed.role)
   ) {
     const existing = await prisma.committeeMember.findFirst({
       where: { committeeId, role: parsed.role as any },
     });
     if (existing) {
-      throw new Error(`Un ${ROLE_LABEL[parsed.role]} est déjà enregistré pour ce comité.`);
+      throw new Error(
+        `Un ${ROLE_LABEL[parsed.role]} est déjà enregistré pour ce comité.`
+      );
     }
   }
 
@@ -203,9 +215,12 @@ export async function updateMember(formData: FormData) {
     });
   } catch (err) {
     if (err instanceof z.ZodError) {
+      // ✅ Zod 4 : `.issues` (l'alias `.errors` a été supprimé)
       throw new Error(
         "Champs invalides : " +
-          err.errors.map((e) => `${e.path.join(".")} (${e.message})`).join(", ")
+          err.issues
+            .map((e) => `${e.path.join(".")} (${e.message})`)
+            .join(", ")
       );
     }
     throw err;
@@ -216,9 +231,13 @@ export async function updateMember(formData: FormData) {
 
   // Unicité du rôle (en excluant le membre lui-même)
   if (
-    ["DELEGUE", "DIR_CAB", "VICE_DELEGUE", "SECRETAIRE_GENERAL", "TRESORIER"].includes(
-      parsed.role
-    ) &&
+    [
+      "DELEGUE",
+      "DIR_CAB",
+      "VICE_DELEGUE",
+      "SECRETAIRE_GENERAL",
+      "TRESORIER",
+    ].includes(parsed.role) &&
     parsed.role !== current.role
   ) {
     const existing = await prisma.committeeMember.findFirst({
@@ -229,7 +248,9 @@ export async function updateMember(formData: FormData) {
       },
     });
     if (existing) {
-      throw new Error(`Un ${ROLE_LABEL[parsed.role]} est déjà enregistré pour ce comité.`);
+      throw new Error(
+        `Un ${ROLE_LABEL[parsed.role]} est déjà enregistré pour ce comité.`
+      );
     }
   }
 
