@@ -14,7 +14,8 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
-    "@ai-sdk/google": "^1.2.22",
+    "@ai-sdk/google": "^2.0.115",
+    "@ai-sdk/react": "^2.0.298",
     "@auth/prisma-adapter": "^2.7.4",
     "@aws-sdk/client-s3": "^3.1181.0",
     "@aws-sdk/s3-request-presigner": "^3.1181.0",
@@ -30,7 +31,7 @@
     "@tiptap/react": "^3.35.0",
     "@tiptap/starter-kit": "^3.35.0",
     "@types/nodemailer": "^8.0.2",
-    "ai": "^4.3.19",
+    "ai": "^5.0.295",
     "bcryptjs": "^2.4.3",
     "class-variance-authority": "^0.7.1",
     "cloudinary": "^2.11.0",
@@ -47,7 +48,7 @@
     "remark-breaks": "^4.0.0",
     "remark-gfm": "^4.0.1",
     "tailwind-merge": "^2.6.0",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

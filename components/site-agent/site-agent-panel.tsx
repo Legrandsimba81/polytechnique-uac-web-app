@@ -9,9 +9,13 @@ import {
   Send,
   RefreshCw,
   WifiOff,
+  History,
+  Plus,
+  MessageSquare,
 } from "lucide-react";
 import Link from "next/link";
-import { useChat } from "ai/react";
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport, type UIMessage } from "ai";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,6 +28,14 @@ import { MarkdownContent } from "./markdown-content";
 import { cn } from "@/lib/utils";
 
 type Tab = "faq" | "chat";
+
+type HistoryItem = {
+  id: string;
+  title: string | null;
+  lastMessageAt: string;
+  messageCount: number;
+  status: string;
+};
 
 export function SiteAgentPanel({
   open,
@@ -39,10 +51,16 @@ export function SiteAgentPanel({
   const [tab, setTab] = useState<Tab>(aiEnabled ? "chat" : "faq");
   const [query, setQuery] = useState("");
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [initialMessages, setInitialMessages] = useState<any[]>([]);
+  const [initialMessages, setInitialMessages] = useState<UIMessage[]>([]);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(false);
 
+  // Historique
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyList, setHistoryList] = useState<HistoryItem[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  // ── Démarrage automatique ──
   useEffect(() => {
     if (!open || !aiEnabled || conversationId) return;
     setStarting(true);
@@ -62,6 +80,46 @@ export function SiteAgentPanel({
       })
       .finally(() => setStarting(false));
   }, [open, aiEnabled, conversationId]);
+
+  // ── Charger l'historique à l'ouverture du panneau ──
+  useEffect(() => {
+    if (!open || !aiEnabled) return;
+    setHistoryLoading(true);
+    fetch("/api/site-agent/history")
+      .then((r) => (r.ok ? r.json() : { conversations: [] }))
+      .then((data) => setHistoryList(data.conversations ?? []))
+      .catch(() => setHistoryList([]))
+      .finally(() => setHistoryLoading(false));
+  }, [open, aiEnabled, conversationId]);
+
+  // ── Actions ──
+  function handleNewChat() {
+    setConversationId(null);
+    setInitialMessages([]);
+    setShowHistory(false);
+  }
+
+  async function loadConversation(id: string) {
+    if (id === conversationId) {
+      setShowHistory(false);
+      return;
+    }
+    setStarting(true);
+    try {
+      const res = await fetch(
+        `/api/site-agent/start?conversationId=${encodeURIComponent(id)}`
+      );
+      if (!res.ok) throw new Error(`load ${res.status}`);
+      const data = await res.json();
+      setConversationId(data.conversationId);
+      setInitialMessages(data.messages ?? []);
+      setShowHistory(false);
+    } catch (err) {
+      console.error("[site-agent] load conversation failed:", err);
+    } finally {
+      setStarting(false);
+    }
+  }
 
   const contextFaqIds = CONTEXT_SUGGESTIONS[currentPath] ?? [];
 
@@ -103,15 +161,95 @@ export function SiteAgentPanel({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded p-1 hover:bg-accent"
-            aria-label="Fermer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-0.5">
+            {aiEnabled && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowHistory((v) => !v)}
+                  className={cn(
+                    "rounded p-1.5 hover:bg-accent transition",
+                    showHistory && "bg-accent"
+                  )}
+                  title="Historique"
+                  aria-label="Historique des conversations"
+                >
+                  <History className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNewChat}
+                  className="rounded p-1.5 hover:bg-accent transition"
+                  title="Nouvelle conversation"
+                  aria-label="Nouvelle conversation"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded p-1.5 hover:bg-accent"
+              aria-label="Fermer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
+
+        {/* Panneau historique */}
+        {aiEnabled && showHistory && (
+          <div className="border-b bg-muted/30 max-h-56 overflow-y-auto shrink-0">
+            <div className="px-3 py-2 flex items-center justify-between">
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground font-medium">
+                Historique
+              </p>
+              <span className="text-[10px] text-muted-foreground">
+                {historyList.length}
+              </span>
+            </div>
+            {historyLoading ? (
+              <p className="text-xs text-muted-foreground text-center py-4">
+                Chargement…
+              </p>
+            ) : historyList.length === 0 ? (
+              <p className="text-xs text-muted-foreground text-center py-4">
+                Aucune conversation.
+              </p>
+            ) : (
+              <div className="px-2 pb-2 space-y-1">
+                {historyList.map((conv) => (
+                  <button
+                    key={conv.id}
+                    type="button"
+                    onClick={() => loadConversation(conv.id)}
+                    className={cn(
+                      "w-full text-left rounded-md px-2 py-1.5 text-xs transition hover:bg-accent",
+                      conv.id === conversationId && "bg-accent"
+                    )}
+                  >
+                    <div className="flex items-start gap-2">
+                      <MessageSquare className="h-3.5 w-3.5 mt-0.5 text-muted-foreground shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium">
+                          {conv.title ?? "Conversation"}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {new Date(conv.lastMessageAt).toLocaleDateString(
+                            "fr-FR",
+                            { day: "2-digit", month: "short" }
+                          )}{" "}
+                          · {conv.messageCount} msg
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Tabs */}
         {aiEnabled && (
@@ -173,6 +311,7 @@ export function SiteAgentPanel({
             </div>
           ) : conversationId ? (
             <ChatTab
+              key={conversationId}
               conversationId={conversationId}
               initialMessages={initialMessages}
               suggestions={suggestions}
@@ -199,6 +338,9 @@ export function SiteAgentPanel({
   );
 }
 
+// ════════════════════════════════════════════════
+// FAQ Tab (inchangé)
+// ════════════════════════════════════════════════
 function FaqTab({
   query,
   onQueryChange,
@@ -260,44 +402,54 @@ function FaqTab({
     </div>
   );
 }
-
+// ════════════════════════════════════════════════
+// Chat Tab (v5) — corrigé
+// ════════════════════════════════════════════════
 function ChatTab({
   conversationId,
   initialMessages,
   suggestions,
 }: {
   conversationId: string;
-  initialMessages: any[];
+  initialMessages: UIMessage[];
   suggestions: FaqItem[];
 }) {
-  const {
-    messages,
-    input,
-    handleInputChange,
-    handleSubmit,
-    isLoading,
-    error,
-    reload,
-    append,
-    stop,
-  } = useChat({
-    api: "/api/site-agent",
-    body: { conversationId },
-    initialMessages,
-    onResponse: async (response) => {
-      if (!response.ok) {
-        try {
-          const text = await response.text();
-          console.error("[chat] HTTP", response.status, "→", text);
-        } catch {
-          console.error("[chat] HTTP", response.status);
-        }
-      }
-    },
+  const [input, setInput] = useState("");
+
+  // ✅ v5 : `reload` → `regenerate`
+  const { messages, sendMessage, status, error, stop, regenerate } = useChat({
+    transport: new DefaultChatTransport({
+      api: "/api/site-agent",
+      body: { conversationId },
+    }),
+    messages: initialMessages,
     onError: (err) => {
       console.error("[chat] error:", err);
     },
   });
+
+  const isLoading = status === "streaming" || status === "submitted";
+
+  // ✅ v5 : extraire le texte depuis message.parts
+  function getTextContent(message: UIMessage): string {
+    const parts = message.parts ?? [];
+    return parts
+      .filter((p: any) => p.type === "text")
+      .map((p: any) => p.text)
+      .join("");
+  }
+
+  function handleFormSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!input.trim() || isLoading) return;
+    sendMessage({ text: input });
+    setInput("");
+  }
+
+  function handleSuggestion(text: string) {
+    if (isLoading) return;
+    sendMessage({ text });
+  }
 
   const isRateLimited = error?.message?.toLowerCase().includes("limite");
   const canRetry = !!error && !isRateLimited;
@@ -328,7 +480,7 @@ function ChatTab({
                 <button
                   key={s.id}
                   type="button"
-                  onClick={() => append({ role: "user", content: s.question })}
+                  onClick={() => handleSuggestion(s.question)}
                   disabled={isLoading}
                   className="text-[11px] rounded-full border bg-card px-2.5 py-1 hover:bg-accent transition disabled:opacity-50"
                 >
@@ -340,6 +492,7 @@ function ChatTab({
         )}
 
         {messages.map((m) => {
+          const text = getTextContent(m);
           const isUser = m.role === "user";
           return (
             <div
@@ -355,9 +508,9 @@ function ChatTab({
                 )}
               >
                 {isUser ? (
-                  m.content
-                ) : m.content ? (
-                  <MarkdownContent content={m.content} />
+                  text
+                ) : text ? (
+                  <MarkdownContent content={text} />
                 ) : (
                   "…"
                 )}
@@ -386,7 +539,7 @@ function ChatTab({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => reload()}
+                onClick={() => regenerate()}
                 className="h-6 px-2 text-[10px] shrink-0"
               >
                 <RefreshCw className="h-3 w-3 mr-1" /> Réessayer
@@ -397,12 +550,12 @@ function ChatTab({
       </div>
 
       <form
-        onSubmit={handleSubmit}
+        onSubmit={handleFormSubmit}
         className="border-t p-2 flex gap-1.5 shrink-0"
       >
         <Input
           value={input}
-          onChange={handleInputChange}
+          onChange={(e) => setInput(e.target.value)}
           placeholder="Votre question…"
           disabled={isLoading}
           className="h-8 text-sm"

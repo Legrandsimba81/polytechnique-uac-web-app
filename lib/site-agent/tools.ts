@@ -4,15 +4,12 @@ import { prisma } from "@/lib/prisma";
 
 const ALLOWED_FINANCE_ROLES = ["STUDENT", "ADMIN", "SUPER_ADMIN", "FINANCE"];
 
-export function createTools(session: {
-  userId?: string;
-  role?: string;
-}) {
+export function createTools(session: { userId?: string; role?: string }) {
   return {
     searchStudent: tool({
       description:
         "Recherche un étudiant par nom (prénom, nom, post-nom) et retourne sa promotion et son département.",
-      parameters: z.object({
+      inputSchema: z.object({
         name: z.string().min(2).describe("Nom ou partie du nom de l'étudiant"),
       }),
       execute: async ({ name }) => {
@@ -47,11 +44,10 @@ export function createTools(session: {
     checkContributionDebt: tool({
       description:
         "Vérifie les contributions en attente ou partielles d'un étudiant. Accessible uniquement aux utilisateurs connectés avec rôle étudiant, admin ou finance.",
-      parameters: z.object({
+      inputSchema: z.object({
         name: z.string().min(2).describe("Nom ou partie du nom"),
       }),
       execute: async ({ name }) => {
-        // 🔒 Sécurité : rôle vérifié avant toute requête
         if (
           !session.userId ||
           !ALLOWED_FINANCE_ROLES.includes(session.role ?? "")
@@ -115,7 +111,7 @@ export function createTools(session: {
     searchProject: tool({
       description:
         "Recherche un projet étudiant publié par titre ou mot-clé. Retourne le titre, l'auteur (nom uniquement) et le lien.",
-      parameters: z.object({
+      inputSchema: z.object({
         query: z.string().min(2).describe("Titre ou mot-clé du projet"),
       }),
       execute: async ({ query }) => {
@@ -134,7 +130,7 @@ export function createTools(session: {
             excerpt: true,
             department: true,
             projectType: true,
-            author: { select: { name: true } }, // ✅ uniquement name
+            author: { select: { name: true } },
           },
           take: 5,
         });
@@ -154,7 +150,7 @@ export function createTools(session: {
     searchProjectsByAuthor: tool({
       description:
         "Liste les projets publiés par un auteur donné (nom). Utile pour répondre à « quels sont les projets de X ».",
-      parameters: z.object({
+      inputSchema: z.object({
         authorName: z.string().min(2),
       }),
       execute: async ({ authorName }) => {
@@ -187,7 +183,7 @@ export function createTools(session: {
 
     searchArticle: tool({
       description: "Recherche un article du blog publié par titre ou mot-clé.",
-      parameters: z.object({
+      inputSchema: z.object({
         query: z.string().min(2),
       }),
       execute: async ({ query }) => {
@@ -222,7 +218,7 @@ export function createTools(session: {
     searchPortfolio: tool({
       description:
         "Recherche un portfolio étudiant par nom ou compétence. Retourne le nom, l'accroche et le lien public.",
-      parameters: z.object({
+      inputSchema: z.object({
         query: z.string().min(2),
       }),
       execute: async ({ query }) => {
@@ -240,7 +236,7 @@ export function createTools(session: {
             headline: true,
             averageRating: true,
             ratingCount: true,
-            user: { select: { name: true } }, // ✅ uniquement name
+            user: { select: { name: true } },
           },
           take: 5,
           orderBy: [{ averageRating: "desc" }, { ratingCount: "desc" }],
@@ -259,7 +255,7 @@ export function createTools(session: {
     searchCommitteeMember: tool({
       description:
         "Recherche un membre du comité par nom. Retourne son rôle et son ministère.",
-      parameters: z.object({
+      inputSchema: z.object({
         name: z.string().min(2),
       }),
       execute: async ({ name }) => {

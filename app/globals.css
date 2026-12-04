@@ -120,3 +120,29 @@
     -moz-osx-font-smoothing: grayscale;
   }
 }
+/* ─────────────────────────────────────────────────────
+   iOS Safari — empêche le zoom automatique au focus.
+   iOS zoome dès qu'un champ a une font-size < 16px.
+   On force 16px sur mobile uniquement (max-width: 767px),
+   pour préserver le design desktop (text-sm = 14px).
+   ───────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+    /* line-height cohérent pour ne pas casser la hauteur */
+    line-height: 1.25 !important;
+  }
+
+  /* Exception : inputs "cachés" ou très spécifiques (checkbox, radio, file)
+     ne doivent pas être impactés */
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="file"],
+  input[type="range"],
+  input[type="color"],
+  input[type="hidden"] {
+    font-size: inherit !important;
+  }
+}

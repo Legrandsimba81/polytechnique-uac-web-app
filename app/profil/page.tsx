@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { PORTFOLIO_ROLES } from "@/lib/portfolio";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,18 +14,24 @@ import {
 } from "@/components/ui/card";
 import {
   ArrowUpRight,
+  Briefcase,
   Compass,
+  ExternalLink,
+  Eye,
   FileText,
   LayoutDashboard,
   Mail,
   Phone,
-  Pencil, // ← ajouté
+  Pencil,
   Plus,
   ShieldCheck,
+  Sparkles,
+  Star,
+  UserCircle,
   Wallet,
 } from "lucide-react";
 import { ProfileForms } from "./profile-forms";
-import { DEPARTMENT_LABEL } from "@/lib/innovations"; // ← ajouté
+import { DEPARTMENT_LABEL } from "@/lib/innovations";
 
 export const metadata = {
   title: "Mon profil | Espace Étudiant",
@@ -79,12 +86,35 @@ export default async function UserProfilePage() {
   const canPublishProject = ["STUDENT", "ADMIN", "SUPER_ADMIN"].includes(
     user.role
   );
+  const canManagePortfolio = (PORTFOLIO_ROLES as readonly string[]).includes(
+    user.role
+  );
 
-  const projects = await prisma.project.findMany({
-    where: { authorId: user.id },
-    orderBy: { updatedAt: "desc" },
-    include: { _count: { select: { likes: true, comments: true } } },
-  });
+  // ── Requêtes parallèles (projects + portfolio) ──
+  const [projects, portfolio] = await Promise.all([
+    prisma.project.findMany({
+      where: { authorId: user.id },
+      orderBy: { updatedAt: "desc" },
+      include: { _count: { select: { likes: true, comments: true } } },
+    }),
+    canManagePortfolio
+      ? prisma.portfolio.findUnique({
+          where: { userId: user.id },
+          select: {
+            id: true,
+            slug: true,
+            headline: true,
+            isPublic: true,
+            viewCount: true,
+            averageRating: true,
+            ratingCount: true,
+            cvData: true,
+            cvUrl: true,
+            _count: { select: { works: true } },
+          },
+        })
+      : Promise.resolve(null),
+  ]);
 
   const quickLinks = [
     ...(canPublishProject
@@ -94,6 +124,20 @@ export default async function UserProfilePage() {
             description: "Soumettre un prototype ou une réalisation",
             href: "/profil/projets/new",
             icon: Plus,
+          },
+        ]
+      : []),
+    ...(canManagePortfolio
+      ? [
+          {
+            title: portfolio ? "Mon portfolio" : "Créer mon portfolio",
+            description: portfolio
+              ? "Gérer ma vitrine personnelle"
+              : "Mettre en avant mon profil étudiant",
+            href: portfolio
+              ? "/profil/portfolio/edit"
+              : "/profil/portfolio/new",
+            icon: UserCircle,
           },
         ]
       : []),
@@ -198,14 +242,14 @@ export default async function UserProfilePage() {
               </p>
             </div>
             {isAdmin && (
-            <div className="border-l pl-4 sm:pl-6">
-              <p className="text-2xl font-bold tabular-nums">
-                {user._count.articles}
-              </p>
-              <p className="text-xs font-mono uppercase text-muted-foreground">
-                Articles
-              </p>
-            </div>
+              <div className="border-l pl-4 sm:pl-6">
+                <p className="text-2xl font-bold tabular-nums">
+                  {user._count.articles}
+                </p>
+                <p className="text-xs font-mono uppercase text-muted-foreground">
+                  Articles
+                </p>
+              </div>
             )}
             <div className="border-l pl-4 sm:pl-6">
               <p className="text-2xl font-bold tabular-nums">{totalLikes}</p>
@@ -217,19 +261,150 @@ export default async function UserProfilePage() {
         </div>
       </div>
 
+      {/* ═══ SECTION PORTFOLIO ═══ */}
+      {canManagePortfolio && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xl font-bold">Mon portfolio</h2>
+              <p className="text-sm text-muted-foreground">
+                Votre vitrine publique, indexable par Google.
+              </p>
+            </div>
+            {portfolio && (
+              <Button asChild variant="outline" size="sm">
+                <Link href="/portfolios" target="_blank">
+                  Explorer les portfolios
+                  <ArrowUpRight className="h-4 w-4 ml-1" />
+                </Link>
+              </Button>
+            )}
+          </div>
+
+          {!portfolio ? (
+            // ── ÉTAT VIDE : CTA de création ──
+            <div className="rounded-2xl border-2 border-dashed bg-card/40 p-8 text-center space-y-4">
+              <div className="inline-flex items-center justify-center h-14 w-14 rounded-full bg-primary/10">
+                <Sparkles className="h-7 w-7 text-primary" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-semibold">
+                  Créez votre portfolio étudiant
+                </h3>
+                <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                  Une vitrine publique pour mettre en avant vos projets, vos
+                  compétences et votre CV. Notez et soyez noté par la
+                  communauté, partagez en un clic.
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2 pt-1">
+                <Button asChild>
+                  <Link href="/profil/portfolio/new">
+                    <Plus className="h-4 w-4 mr-1" />
+                    Créer mon portfolio
+                  </Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/portfolios" target="_blank">
+                    Voir un exemple
+                    <ArrowUpRight className="h-4 w-4 ml-1" />
+                  </Link>
+                </Button>
+              </div>
+            </div>
+          ) : (
+            // ── ÉTAT EXISTANT : carte stats + actions ──
+            <div className="rounded-2xl border bg-card overflow-hidden hover:border-primary/40 transition-colors">
+              <div className="grid gap-4 sm:grid-cols-[1fr_auto] p-5">
+                <div className="space-y-3 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <UserCircle className="h-5 w-5 text-primary shrink-0" />
+                    <Link
+                      href={`/portfolio/${portfolio.slug}`}
+                      className="font-semibold hover:text-primary truncate"
+                    >
+                      /portfolio/{portfolio.slug}
+                    </Link>
+                    <Badge
+                      variant={portfolio.isPublic ? "default" : "secondary"}
+                      className="text-xs"
+                    >
+                      {portfolio.isPublic ? "Public" : "Privé"}
+                    </Badge>
+                    {(portfolio.cvData || portfolio.cvUrl) && (
+                      <Badge
+                        variant="outline"
+                        className="text-xs gap-1 border-primary/40 text-primary"
+                      >
+                        <FileText className="h-3 w-3" />
+                        CV
+                      </Badge>
+                    )}
+                  </div>
+
+                  {portfolio.headline ? (
+                    <p className="text-sm text-muted-foreground truncate">
+                      {portfolio.headline}
+                    </p>
+                  ) : (
+                    <p className="text-sm text-muted-foreground italic">
+                      Aucune accroche définie.
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                      {portfolio.averageRating > 0
+                        ? `${portfolio.averageRating.toFixed(1)} (${portfolio.ratingCount})`
+                        : "Aucune note"}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Briefcase className="h-3.5 w-3.5" />
+                      {portfolio._count.works} réalisation
+                      {portfolio._count.works !== 1 ? "s" : ""}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Eye className="h-3.5 w-3.5" />
+                      {portfolio.viewCount} vue
+                      {portfolio.viewCount !== 1 ? "s" : ""}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                  <Button asChild size="sm" variant="outline">
+                    <Link
+                      href={`/portfolio/${portfolio.slug}`}
+                      target="_blank"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5 mr-1" />
+                      Voir
+                    </Link>
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/profil/portfolio/cv/edit">
+                      <FileText className="h-3.5 w-3.5 mr-1" />
+                      CV
+                    </Link>
+                  </Button>
+                  <Button asChild size="sm">
+                    <Link href="/profil/portfolio/edit">
+                      <Pencil className="h-3.5 w-3.5 mr-1" />
+                      Éditer
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* ═══ SECTION PROJETS ═══ */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-bold">Mes projets</h2>
-          <div className="items-center space-x-2">
-          {canPublishProject &&(
-              <Button asChild>
-                <Link href="/profil/portfolio/new">
-                <Plus className="h-4 w-4 mr-1" />
-                  Créer mon portfolio
-                </Link>
-              </Button>
-            )}
           {canPublishProject && (
             <Button asChild>
               <Link href="/profil/projets/new">
@@ -238,7 +413,6 @@ export default async function UserProfilePage() {
               </Link>
             </Button>
           )}
-          </div>
         </div>
 
         {projects.length === 0 && (
@@ -260,7 +434,6 @@ export default async function UserProfilePage() {
         {projects.length > 0 && (
           <div className="rounded-lg border divide-y">
             {projects.map((p) => {
-              // Redirige vers la bonne URL selon le statut
               const detailHref =
                 p.status === "ARCHIVED"
                   ? `/archives/projets/${p.slug}`
@@ -292,10 +465,9 @@ export default async function UserProfilePage() {
                       {p.status === "PUBLISHED"
                         ? "Publié"
                         : p.status === "ARCHIVED"
-                        ? "Archivé"
-                        : "Brouillon"}
+                          ? "Archivé"
+                          : "Brouillon"}
                     </Badge>
-                    {/* Modifier : uniquement si pas archivé (immutable) */}
                     {p.status !== "ARCHIVED" && (
                       <Button asChild size="sm" variant="outline">
                         <Link href={`/profil/projets/${p.id}/edit`}>
@@ -312,7 +484,7 @@ export default async function UserProfilePage() {
         )}
       </section>
 
-      {/* ═══ SECTION FORMULAIRES + LIENS RAPIDES ═══ */}
+      {/* ═══ FORMULAIRES + LIENS RAPIDES ═══ */}
       <div className="grid gap-8 lg:grid-cols-3 items-start">
         <div className="lg:col-span-2">
           <ProfileForms

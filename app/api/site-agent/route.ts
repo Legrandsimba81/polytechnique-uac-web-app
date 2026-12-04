@@ -1,4 +1,9 @@
-import { streamText } from "ai";
+import {
+  streamText,
+  stepCountIs,
+  convertToModelMessages,
+  type UIMessage,
+} from "ai";
 import { google } from "@ai-sdk/google";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -16,18 +21,20 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+// En v5, les messages envoyés sont des UIMessage (parts au lieu de content)
 const bodySchema = z.object({
   messages: z.array(
     z.object({
+      id: z.string().optional(),
       role: z.enum(["user", "assistant", "system"]),
-      content: z.string().max(4000),
+      parts: z.array(z.any()).optional(),
+      content: z.string().optional(),
     })
   ),
   conversationId: z.string().min(1),
 });
 
 export async function POST(req: NextRequest) {
-  // ── IA activée ? ──
   if (!isAiEnabled()) {
     return new Response(
       JSON.stringify({ error: "L'assistance IA n'est pas activée." }),
@@ -68,9 +75,25 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // ── Normalisation UIMessage (compat avec messages DB {content}) ──
+  const uiMessages: UIMessage[] = messages.map((m, i) => ({
+    id: m.id ?? `msg-${i}-${Date.now()}`,
+    role: m.role as UIMessage["role"],
+    parts: (m.parts as any) ?? [
+      { type: "text", text: m.content ?? "" },
+    ],
+  })) as UIMessage[];
+
   // ── Sauvegarde du message user ──
-  const lastUser = [...messages].reverse().find((m) => m.role === "user");
-  if (lastUser && lastUser.content.trim()) {
+  const lastUser = [...uiMessages].reverse().find((m) => m.role === "user");
+  const lastUserText = lastUser
+    ? lastUser.parts
+        .filter((p: any) => p.type === "text")
+        .map((p: any) => p.text)
+        .join("")
+    : "";
+
+  if (lastUserText.trim()) {
     const conv = await prisma.agentConversation.findUnique({
       where: { id: conversationId },
       select: { title: true },
@@ -80,14 +103,14 @@ export async function POST(req: NextRequest) {
       data: {
         conversationId,
         role: "user",
-        content: lastUser.content.slice(0, 4000),
+        content: lastUserText.slice(0, 4000),
       },
     });
 
     await prisma.agentConversation.update({
       where: { id: conversationId },
       data: {
-        title: conv?.title ?? lastUser.content.slice(0, 80),
+        title: conv?.title ?? lastUserText.slice(0, 80),
         messageCount: { increment: 1 },
         lastMessageAt: new Date(),
       },
@@ -96,32 +119,30 @@ export async function POST(req: NextRequest) {
 
   // ── Génération ──
   const tools = createTools({ userId, role });
-  const sanitized = messages
-    .filter((m) => m.role !== "system")
-    .map((m) => ({ role: m.role, content: m.content }));
-
   const toolsUsed: Array<{ name: string; args: any }> = [];
   const modelId = getGeminiModel();
 
   console.log("[site-agent] Using model:", modelId);
 
+  // ⚠️ convertToModelMessages préserve les thoughtSignature Gemini 3
+  const modelMessages = convertToModelMessages(uiMessages);
+
   const result = streamText({
     model: google(modelId),
     system: SYSTEM_PROMPT,
-    messages: sanitized,
+    messages: modelMessages,
     tools,
-    maxSteps: 4,
+    stopWhen: stepCountIs(4),
 
     onStepFinish: ({ toolCalls }) => {
       if (toolCalls && toolCalls.length > 0) {
         for (const tc of toolCalls) {
-          toolsUsed.push({ name: tc.toolName, args: tc.args });
+          toolsUsed.push({ name: tc.toolName, args: tc.input });
         }
       }
     },
 
     onFinish: async ({ text, finishReason }) => {
-      // Ne persiste que le step final avec texte
       if (finishReason === "tool-calls") return;
       if (!text || !text.trim()) return;
 
@@ -148,13 +169,12 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  // ✅ Traduit les erreurs Google en messages clairs pour le client
-  return result.toDataStreamResponse({
-    getErrorMessage(error) {
+  // ⚠️ v5 : toUIMessageStreamResponse + onError (pas getErrorMessage)
+  return result.toUIMessageStreamResponse({
+    onError(error) {
       const msg = error instanceof Error ? error.message : String(error);
       console.error("[site-agent stream error]", msg);
 
-      // Détection des cas connus
       if (
         msg.includes("API key not valid") ||
         msg.includes("API_KEY_INVALID") ||
@@ -182,7 +202,6 @@ export async function POST(req: NextRequest) {
       if (msg.includes("fetch failed") || msg.includes("ENOTFOUND")) {
         return "Serveur IA injoignable. Vérifiez la connexion serveur.";
       }
-
       return "Erreur IA temporaire. Réessayez.";
     },
   });
