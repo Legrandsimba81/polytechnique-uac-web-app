@@ -10,6 +10,7 @@ import { slugify } from "@/lib/slug";
 import { after } from "next/server";
 import { notifyUsersAboutArticle } from "@/lib/notifications";
 import { destroyCloudinaryAsset, extractPublicId } from "@/lib/cloudinary";
+
 import type { AppRole } from "@/lib/auth-guard";
 
 const ROLES: AppRole[] = ["ADMIN", "SUPER_ADMIN"];
@@ -23,7 +24,14 @@ const articleSchema = z.object({
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]),
 });
 
-// ─── Helpers images (inchangés) ─────────────────
+// ─── Helpers images ──────────────────────────────────────────────
+/**
+ * Extrait une URL d'image de couverture depuis un champ FormData.
+ * Accepte :
+ *   - une URL directe ("https://...")
+ *   - une chaîne JSON `{ url, publicId }`
+ *   - une chaîne vide / null → retourne null
+ */
 function parseCoverImage(raw: string | null): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
@@ -35,11 +43,15 @@ function parseCoverImage(raw: string | null): string | null {
       return parsed.url;
     }
   } catch {
-    /* ignore */
+    // ignore
   }
   return null;
 }
 
+/**
+ * Extrait un tableau d'images secondaires depuis un champ FormData.
+ * Le client envoie `JSON.stringify([{ url, publicId }, ...])`.
+ */
 function parseUploadedImages(
   raw: string | null
 ): { url: string; publicId?: string }[] {
@@ -59,6 +71,7 @@ function parseUploadedImages(
   }
 }
 
+// ─── Notification différée ───────────────────────────────────────
 function scheduleArticleNotification(articleId: string, excludeUserId: string) {
   after(async () => {
     try {
@@ -70,6 +83,7 @@ function scheduleArticleNotification(articleId: string, excludeUserId: string) {
         },
       });
       if (!full) return;
+
       await notifyUsersAboutArticle(
         {
           title: full.title,
@@ -87,7 +101,7 @@ function scheduleArticleNotification(articleId: string, excludeUserId: string) {
   });
 }
 
-// ─── CREATE (inchangé) ──────────────────────────
+// ─── CREATE ──────────────────────────────────────────────────────
 export async function createArticle(formData: FormData) {
   const { session } = await requireRole(ROLES);
   const userId = (session.user as any).id;
@@ -101,7 +115,9 @@ export async function createArticle(formData: FormData) {
     status: formData.get("status"),
   });
 
-  const exists = await prisma.article.findUnique({ where: { slug: parsed.slug } });
+  const exists = await prisma.article.findUnique({
+    where: { slug: parsed.slug },
+  });
   if (exists) throw new Error(`Le slug "${parsed.slug}" est déjà utilisé.`);
 
   const coverImage = parseCoverImage(formData.get("coverImage") as string | null);
@@ -142,10 +158,11 @@ export async function createArticle(formData: FormData) {
   redirect("/admin/articles");
 }
 
-// ─── UPDATE (corrigé pour la suppression de cover) ─
+// ─── UPDATE ──────────────────────────────────────────────────────
 export async function updateArticle(formData: FormData) {
   const { session } = await requireRole(ROLES);
   const userId = (session.user as any)?.id;
+
   const id = String(formData.get("id"));
 
   const parsed = articleSchema.parse({
@@ -171,7 +188,7 @@ export async function updateArticle(formData: FormData) {
     formData.get("secondaryImages") as string | null
   );
 
-  // ✅ Nouveau : la cover peut être retirée (newCover === null)
+  // ✅ La cover peut être : conservée, remplacée ou supprimée (newCover === null)
   const coverWillBeRemoved = !!current.coverImage && newCover === null;
   const coverWillBeReplaced =
     !!current.coverImage && newCover !== null && current.coverImage !== newCover;
@@ -190,7 +207,7 @@ export async function updateArticle(formData: FormData) {
         parsed.status === "PUBLISHED" && !current.publishedAt
           ? new Date()
           : current.publishedAt,
-      coverImage: newCover, // ✅ null si retirée, URL sinon
+      coverImage: newCover, // ✅ null si retirée, URL si fournie/conservée
     },
   });
 
@@ -200,7 +217,7 @@ export async function updateArticle(formData: FormData) {
     (img) => !keptUrls.has(img.url)
   );
 
-  // Remplace la galerie (comportement existant)
+  // Remplace complètement la galerie
   await prisma.articleImage.deleteMany({ where: { articleId: id } });
   if (newSecondary.length > 0) {
     await prisma.articleImage.createMany({
@@ -234,8 +251,36 @@ export async function updateArticle(formData: FormData) {
   redirect("/admin/articles");
 }
 
+// ─── DELETE ARTICLE ──────────────────────────────────────────────
+export async function deleteArticle(id: string) {
+  await requireRole(ROLES);
 
-// ─── DELETE IMAGE UNIQUE ─────────────────────────
+  const article = await prisma.article.findUnique({
+    where: { id },
+    include: { secondaryImages: true },
+  });
+  if (!article) throw new Error("Article introuvable");
+
+  const allUrls = [
+    article.coverImage,
+    ...article.secondaryImages.map((i) => i.url),
+  ].filter(Boolean) as string[];
+
+  await prisma.article.delete({ where: { id } });
+
+  after(async () => {
+    for (const url of allUrls) {
+      const publicId = extractPublicId(url);
+      if (publicId) await destroyCloudinaryAsset(publicId);
+    }
+  });
+
+  revalidatePath("/admin/articles");
+  revalidatePath("/articles");
+  redirect("/admin/articles");
+}
+
+// ─── DELETE IMAGE UNIQUE ─────────────────────────────────────────
 export async function deleteArticleImage(imageId: string, articleId: string) {
   await requireRole(ROLES);
 
