@@ -26,7 +26,6 @@ export async function GET(req: NextRequest) {
     let conversationId: string;
 
     if (requestedId) {
-      // ── Chargement d'une conversation existante ──
       const visitorToken = !userId ? await readVisitorToken() : undefined;
       const ok = await canAccessConversation(
         requestedId,
@@ -41,7 +40,6 @@ export async function GET(req: NextRequest) {
       }
       conversationId = requestedId;
     } else {
-      // ── Création / récupération de la conversation active ──
       const result = await getOrCreateActiveConversation();
       conversationId = result.conversationId;
     }
@@ -72,18 +70,23 @@ export async function GET(req: NextRequest) {
 
 /**
  * POST /api/site-agent/start
- *  - Crée/récupère la conversation active (compat avec l'ancien client)
+ *  - Crée/récupère la conversation active ou force une nouvelle discussion ({ forceNew: true })
  */
-export async function POST() {
+export async function POST(req: NextRequest) {
   try {
-    const { conversationId } = await getOrCreateActiveConversation();
+    const body = await req.json().catch(() => ({}));
+    const forceNew = Boolean(body?.forceNew);
 
-    const messages = await prisma.agentMessage.findMany({
-      where: { conversationId },
-      orderBy: { createdAt: "asc" },
-      take: 50,
-      select: { id: true, role: true, content: true },
-    });
+    const { conversationId } = await getOrCreateActiveConversation({ forceNew });
+
+    const messages = forceNew
+      ? []
+      : await prisma.agentMessage.findMany({
+          where: { conversationId },
+          orderBy: { createdAt: "asc" },
+          take: 50,
+          select: { id: true, role: true, content: true },
+        });
 
     return NextResponse.json({
       conversationId,

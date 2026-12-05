@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   X,
   Search,
@@ -60,12 +60,26 @@ export function SiteAgentPanel({
   const [historyList, setHistoryList] = useState<HistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
+  const refreshHistory = useCallback(() => {
+    if (!aiEnabled) return;
+    setHistoryLoading(true);
+    fetch("/api/site-agent/history")
+      .then((r) => (r.ok ? r.json() : { conversations: [] }))
+      .then((data) => setHistoryList(data.conversations ?? []))
+      .catch(() => setHistoryList([]))
+      .finally(() => setHistoryLoading(false));
+  }, [aiEnabled]);
+
   // ── Démarrage automatique ──
   useEffect(() => {
-    if (!open || !aiEnabled || conversationId) return;
+    if (!open || !aiEnabled || conversationId || starting || startError) return;
     setStarting(true);
     setStartError(false);
-    fetch("/api/site-agent/start", { method: "POST" })
+    fetch("/api/site-agent/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ forceNew: false }),
+    })
       .then((r) => {
         if (!r.ok) throw new Error(`start ${r.status}`);
         return r.json();
@@ -79,32 +93,48 @@ export function SiteAgentPanel({
         setStartError(true);
       })
       .finally(() => setStarting(false));
-  }, [open, aiEnabled, conversationId]);
+  }, [open, aiEnabled, conversationId, starting, startError]);
 
-  // ── Charger l'historique à l'ouverture du panneau ──
+  // ── Charger l'historique à l'ouverture du panneau ou du menu historique ──
   useEffect(() => {
     if (!open || !aiEnabled) return;
-    setHistoryLoading(true);
-    fetch("/api/site-agent/history")
-      .then((r) => (r.ok ? r.json() : { conversations: [] }))
-      .then((data) => setHistoryList(data.conversations ?? []))
-      .catch(() => setHistoryList([]))
-      .finally(() => setHistoryLoading(false));
-  }, [open, aiEnabled, conversationId]);
+    refreshHistory();
+  }, [open, aiEnabled, conversationId, showHistory, refreshHistory]);
 
   // ── Actions ──
-  function handleNewChat() {
-    setConversationId(null);
-    setInitialMessages([]);
+  async function handleNewChat() {
+    if (starting) return;
+    setTab("chat");
     setShowHistory(false);
+    setStarting(true);
+    setStartError(false);
+    try {
+      const res = await fetch("/api/site-agent/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ forceNew: true }),
+      });
+      if (!res.ok) throw new Error(`new chat ${res.status}`);
+      const data = await res.json();
+      setInitialMessages([]);
+      setConversationId(data.conversationId);
+    } catch (err) {
+      console.error("[site-agent] new chat failed:", err);
+      setStartError(true);
+    } finally {
+      setStarting(false);
+    }
   }
 
   async function loadConversation(id: string) {
+    if (starting) return;
+    setTab("chat");
     if (id === conversationId) {
       setShowHistory(false);
       return;
     }
     setStarting(true);
+    setStartError(false);
     try {
       const res = await fetch(
         `/api/site-agent/start?conversationId=${encodeURIComponent(id)}`
@@ -116,6 +146,7 @@ export function SiteAgentPanel({
       setShowHistory(false);
     } catch (err) {
       console.error("[site-agent] load conversation failed:", err);
+      setStartError(true);
     } finally {
       setStarting(false);
     }
@@ -315,6 +346,7 @@ export function SiteAgentPanel({
               conversationId={conversationId}
               initialMessages={initialMessages}
               suggestions={suggestions}
+              onMessageSent={refreshHistory}
             />
           ) : null}
         </div>
@@ -339,7 +371,7 @@ export function SiteAgentPanel({
 }
 
 // ════════════════════════════════════════════════
-// FAQ Tab (inchangé)
+// FAQ Tab
 // ════════════════════════════════════════════════
 function FaqTab({
   query,
@@ -402,27 +434,32 @@ function FaqTab({
     </div>
   );
 }
+
 // ════════════════════════════════════════════════
-// Chat Tab (v5) — corrigé
+// Chat Tab (v5)
 // ════════════════════════════════════════════════
 function ChatTab({
   conversationId,
   initialMessages,
   suggestions,
+  onMessageSent,
 }: {
   conversationId: string;
   initialMessages: UIMessage[];
   suggestions: FaqItem[];
+  onMessageSent?: () => void;
 }) {
   const [input, setInput] = useState("");
 
-  // ✅ v5 : `reload` → `regenerate`
   const { messages, sendMessage, status, error, stop, regenerate } = useChat({
     transport: new DefaultChatTransport({
       api: "/api/site-agent",
       body: { conversationId },
     }),
     messages: initialMessages,
+    onFinish: () => {
+      onMessageSent?.();
+    },
     onError: (err) => {
       console.error("[chat] error:", err);
     },
@@ -430,7 +467,6 @@ function ChatTab({
 
   const isLoading = status === "streaming" || status === "submitted";
 
-  // ✅ v5 : extraire le texte depuis message.parts
   function getTextContent(message: UIMessage): string {
     const parts = message.parts ?? [];
     return parts

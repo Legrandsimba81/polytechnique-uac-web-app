@@ -142,7 +142,7 @@ function projectTemplate(name: string, data: ProjectNotificationData) {
     : null;
 
   return layout(`
-    <h2 style="margin:0 0 8px;color:#0f172a;font-size:22px;">Nouveau projet d'innovation 💡</h2>
+    <h2 style="margin:0 0 8px;color:#0f172a;font-size:22px;">Nouveau projet d'innovation</h2>
     <p style="margin:0 0 24px;color:#666;font-size:14px;">
       Bonjour ${name}, un étudiant vient de publier un nouveau projet.
     </p>
@@ -318,7 +318,7 @@ export async function notifyAllUsersNewArticle(
 ): Promise<BulkResult> {
   return sendBulk(
     recipients,
-    () => `📰 Nouvel article : ${data.title}`,
+    () => `Nouvel article : ${data.title}`,
     (name) => articleTemplate(name, data),
     "article"
   );
@@ -330,7 +330,7 @@ export async function notifyAllUsersNewProject(
 ): Promise<BulkResult> {
   return sendBulk(
     recipients,
-    () => `💡 Nouveau projet : ${data.title}`,
+    () => `Nouveau projet : ${data.title}`,
     (name) => projectTemplate(name, data),
     "projet"
   );
@@ -347,7 +347,7 @@ export type ContactMessageData = {
 };
 
 export async function sendContactMessageEmail(data: ContactMessageData) {
-  const subject = `📬 Nouveau message de contact : ${data.subject}`;
+  const subject = `Nouveau message de contact : ${data.subject}`;
 
   await transporter.sendMail({
     from: FROM_ADDRESS,

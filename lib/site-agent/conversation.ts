@@ -27,7 +27,9 @@ export async function readVisitorToken(): Promise<string | undefined> {
   return cookieStore.get(COOKIE_NAME)?.value;
 }
 
-export async function getOrCreateActiveConversation() {
+export async function getOrCreateActiveConversation(options?: {
+  forceNew?: boolean;
+}) {
   const session = await auth();
   const userId = (session?.user as any)?.id as string | undefined;
 
@@ -36,13 +38,32 @@ export async function getOrCreateActiveConversation() {
     visitorToken = await getOrCreateVisitorToken();
   }
 
+  const ownerWhere = userId ? { userId } : { visitorToken, userId: null };
+
+  if (options?.forceNew) {
+    await prisma.agentConversation.updateMany({
+      where: { status: "ACTIVE", ...ownerWhere },
+      data: { status: "ARCHIVED" },
+    });
+
+    const created = await prisma.agentConversation.create({
+      data: {
+        userId: userId ?? null,
+        visitorToken: visitorToken ?? null,
+        status: "ACTIVE",
+      },
+    });
+
+    return { conversationId: created.id, visitorToken, userId };
+  }
+
   const since = new Date(Date.now() - ACTIVE_WINDOW_MS);
 
   const existing = await prisma.agentConversation.findFirst({
     where: {
       status: "ACTIVE",
       lastMessageAt: { gte: since },
-      ...(userId ? { userId } : { visitorToken, userId: null }),
+      ...ownerWhere,
     },
     orderBy: { lastMessageAt: "desc" },
   });
