@@ -1,8 +1,17 @@
+// components/upload/cloudinary-uploader.tsx
 "use client";
 
 import { useCallback, useState } from "react";
-import { Upload, X, Loader2, ImageIcon, ChevronDown, ChevronUp } from "lucide-react";
+import {
+  Upload,
+  X,
+  Loader2,
+  ImageIcon,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CLOUDINARY_ROOT_FOLDER } from "@/lib/cloudinary-constants";
 
 export type UploadedImage = { url: string; publicId: string };
 
@@ -10,6 +19,11 @@ type Props = {
   name: string;
   label: string;
   multiple?: boolean;
+  /**
+   * Sous-dossier relatif au root Cloudinary.
+   * Ex : "committee/members/abc123" → uploadé dans "polytechnique/committee/members/abc123".
+   * Si vous passez déjà un chemin commençant par "polytechnique/", il est conservé tel quel.
+   */
   folder?: string;
   maxFiles?: number;
   defaultValue?: UploadedImage[];
@@ -17,6 +31,14 @@ type Props = {
   /** Permet de choisir une image existante via un lien Cloudinary (URL directe) */
   allowUrlInput?: boolean;
 };
+
+/** Calcule le dossier final Cloudinary, en garantissant un seul préfixe root. */
+function resolveFolder(sub: string | undefined): string {
+  const base = sub?.trim() || "projects";
+  return base.startsWith(`${CLOUDINARY_ROOT_FOLDER}/`)
+    ? base
+    : `${CLOUDINARY_ROOT_FOLDER}/${base}`;
+}
 
 export function CloudinaryUploader({
   name,
@@ -37,20 +59,28 @@ export function CloudinaryUploader({
   const [urlInput, setUrlInput] = useState("");
 
   const uploadFile = async (file: File): Promise<UploadedImage> => {
+    // ✅ Une SEULE source de vérité pour le folder, réutilisée partout
+    const finalFolder = resolveFolder(folder);
+
+    // 1) Signature sur le dossier FINAL
     const signRes = await fetch("/api/cloudinary/sign", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ folder }),
+      body: JSON.stringify({ folder: finalFolder }),
     });
-    if (!signRes.ok) throw new Error("Signature Cloudinary refusée.");
+    if (!signRes.ok) {
+      const j = await signRes.json().catch(() => ({}));
+      throw new Error(j.error ?? "Signature Cloudinary refusée.");
+    }
     const { signature, timestamp, cloudName, apiKey } = await signRes.json();
 
+    // 2) Upload avec EXACTEMENT le même folder que celui signé
     const fd = new FormData();
     fd.append("file", file);
     fd.append("api_key", apiKey);
     fd.append("timestamp", String(timestamp));
     fd.append("signature", signature);
-    fd.append("folder", `polytechnique/${folder}`);
+    fd.append("folder", finalFolder); // ✅ identique à la signature
 
     const res = await fetch(
       `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
@@ -115,7 +145,7 @@ export function CloudinaryUploader({
   const removeImage = async (index: number) => {
     const target = images[index];
     setImages((prev) => prev.filter((_, i) => i !== index));
-    // Suppression best-effort côté Cloudinary
+    // Suppression best-effort côté Cloudinary (uniquement si on a un publicId)
     if (target?.publicId) {
       fetch("/api/cloudinary/delete", {
         method: "POST",
@@ -257,7 +287,7 @@ export function CloudinaryUploader({
           {images.length > 0 && (
             <div className="grid grid-cols-3 gap-2">
               {images.map((img, i) => (
-                <div key={`${img.publicId}-${i}`} className="relative group">
+                <div key={`${img.publicId || img.url}-${i}`} className="relative group">
                   <img
                     src={img.url}
                     alt=""

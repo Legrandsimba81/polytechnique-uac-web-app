@@ -187,8 +187,8 @@ export function SiteAgentPanel({
               <p className="text-md font-semibold leading-tight">
                 <span className="text-primary">Octavia</span> IA
               </p>
-              <p className="text-[8px] text-muted-foreground">
-                Aide sur le site
+              <p className="text-[10px] text-muted-foreground">
+                Assistante du site
               </p>
             </div>
           </div>
@@ -502,7 +502,7 @@ function ChatTab({
           <div className="space-y-3">
             <div className="rounded-lg bg-primary/5 border border-primary/20 p-3">
               <p className="text-xs">
-                Bonjour 👋 Je suis Octavia IA, votre assistante sur le site. Je
+                Bonjour 👋 Je suis <span className="font-bold">Octavia IA</span> , votre assistante sur le site. Je
                 peux vous renseigner sur les étudiants, projets, articles,
                 portfolios, comité et contributions. Comment puis-je vous
                 aider ?

@@ -1,4 +1,6 @@
+// lib/cloudinary.ts
 import { v2 as cloudinary } from "cloudinary";
+import { CLOUDINARY_ROOT_FOLDER } from "./cloudinary-constants";
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -14,7 +16,18 @@ export type CloudinarySignature = {
   folder: string;
 };
 
+/**
+ * Génère la signature d'upload Cloudinary pour un dossier donné.
+ * ⚠️ Le `folder` reçu ici est EXACTEMENT celui que le client devra envoyer
+ * à api.cloudinary.com — pas de transformation, pas de préfixe ajouté.
+ */
 export function generateSignature(folder: string): CloudinarySignature {
+  if (!folder.startsWith(`${CLOUDINARY_ROOT_FOLDER}/`)) {
+    throw new Error(
+      `Le dossier doit commencer par "${CLOUDINARY_ROOT_FOLDER}/". Reçu : "${folder}".`
+    );
+  }
+
   const timestamp = Math.round(Date.now() / 1000);
   const params = { timestamp, folder };
 
@@ -28,7 +41,7 @@ export function generateSignature(folder: string): CloudinarySignature {
     timestamp,
     cloudName: process.env.CLOUDINARY_CLOUD_NAME!,
     apiKey: process.env.CLOUDINARY_API_KEY!,
-    folder,
+    folder, // on renvoie la valeur signée pour que le client l'utilise telle quelle
   };
 }
 
