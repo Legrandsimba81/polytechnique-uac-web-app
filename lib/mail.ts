@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 
-const ADMIN_NOTIFICATION_EMAIL = "legransimba81@gmail.com";
+const ADMIN_NOTIFICATION_EMAIL = "legrandsimba81@gmail.com";
 
 if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
   console.error("[mail] Variables SMTP manquantes.");
@@ -96,7 +96,7 @@ function articleTemplate(name: string, data: ArticleNotificationData) {
     : null;
 
   return layout(`
-    <h2 style="margin:0 0 8px;color:#0f172a;font-size:22px;">Nouvel article publié 📰</h2>
+    <h2 style="margin:0 0 8px;color:#0f172a;font-size:22px;">Nouvel article publié</h2>
     <p style="margin:0 0 24px;color:#666;font-size:14px;">
       Bonjour ${name}, un nouvel article vient d'être publié sur la plateforme.
     </p>

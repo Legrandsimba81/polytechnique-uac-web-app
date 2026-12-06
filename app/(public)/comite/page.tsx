@@ -145,6 +145,7 @@ function MemberCard({
   compact = false,
 }: {
   member: {
+    id: string;
     fullName: string;
     role: string;
     roleLabel: string | null;
@@ -157,22 +158,28 @@ function MemberCard({
   compact?: boolean;
 }) {
   return (
-    <div className="rounded-lg border bg-card p-4 flex gap-3 items-start">
-      <Avatar
-        name={member.fullName}
-        src={member.photoUrl}
-        size={compact ? 48 : 64}
-      />
+    <div className="group rounded-lg border bg-card p-4 flex gap-3 items-start hover:border-primary/40 hover:shadow-sm transition">
+      <Link href={`/comite/${member.id}`} className="shrink-0">
+        <Avatar
+          name={member.fullName}
+          src={member.photoUrl}
+          size={compact ? 48 : 64}
+        />
+      </Link>
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">{member.fullName}</p>
-        <Badge variant="secondary" className="mt-1 text-xs">
-          {member.roleLabel ?? ROLE_LABEL[member.role]}
-        </Badge>
-        {member.bio && (
-          <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
-            {member.bio}
+        <Link href={`/comite/${member.id}`} className="block">
+          <p className="font-semibold group-hover:text-primary transition-colors truncate">
+            {member.fullName}
           </p>
-        )}
+          <Badge variant="secondary" className="mt-1 text-xs">
+            {member.roleLabel ?? ROLE_LABEL[member.role]}
+          </Badge>
+          {member.bio && (
+            <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
+              {member.bio}
+            </p>
+          )}
+        </Link>
         <div className="mt-2 flex flex-wrap gap-2 text-xs">
           {member.email && (
             <a

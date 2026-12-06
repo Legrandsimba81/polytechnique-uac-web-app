@@ -18,9 +18,9 @@ import {
   Linkedin,
   Twitter,
   Pencil,
+  FileText,
+  BadgeCheck,
 } from "lucide-react";
-import { FileText } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 const BASE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -175,37 +175,57 @@ export default async function PortfolioPage({
         </div>
       )}
 
-      {/* Header */}
-      <div className="relative overflow-hidden rounded-xl border bg-card">
-        <div className="h-40 sm:h-56 w-full bg-muted overflow-hidden">
-          {portfolio.coverImage ? (
-            <img
-              src={portfolio.coverImage}
-              alt=""
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="h-full w-full bg-gradient-to-br from-primary/20 to-primary/5" />
-          )}
-        </div>
+      {/* 1. Image de couverture dans un conteneur */}
+      <div className="overflow-hidden rounded-xl border bg-muted h-44 sm:h-60 w-full">
+        {portfolio.coverImage ? (
+          <img
+            src={portfolio.coverImage}
+            alt={`Couverture de ${name}`}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="h-full w-full bg-gradient-to-br from-primary/20 to-primary/5" />
+        )}
+      </div>
 
-        <div className="px-6 pb-6">
-          <div className="flex flex-col sm:flex-row sm:items-end gap-4 -mt-12 sm:-mt-16">
-            <div className="rounded-full bg-background p-1 shadow-md shrink-0">
+      {/* 2. En-tête sous la couverture : photo à gauche, nom + badge bleu + accroche + étoiles à droite */}
+      <div className="rounded-xl border bg-card p-6">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="flex items-start gap-4 min-w-0">
+            <div className="shrink-0">
               <Avatar
                 name={name}
                 src={portfolio.avatar ?? portfolio.user.image}
                 size={96}
               />
             </div>
-            <div className="flex-1 min-w-0 sm:pb-2">
-              <h1 className="text-2xl font-bold">{name}</h1>
+
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-2xl font-bold truncate">{name}</h1>
+                <BadgeCheck className="h-5 w-5 shrink-0 text-blue-500 fill-blue-500 [&>path:last-child]:stroke-white" />
+              </div>
+
               {portfolio.headline && (
                 <p className="text-muted-foreground">{portfolio.headline}</p>
               )}
+
+              <div className="pt-1">
+                <RatingStars
+                  portfolioId={portfolio.id}
+                  average={portfolio.averageRating}
+                  count={portfolio.ratingCount}
+                  myRating={myRating}
+                  canRate={!!userId && !isOwner}
+                  isAuthenticated={!!userId}
+                />
+              </div>
             </div>
-            <div className="flex flex-col sm:items-end gap-2 sm:pb-2">
-              <ShareMenu url={url} title={`${name} — Portfolio`} />
+          </div>
+
+          <div className="flex flex-col sm:items-end gap-2 shrink-0">
+            <ShareMenu url={url} title={`${name} — Portfolio`} />
+            <div className="flex flex-wrap gap-2">
               {isOwner && (
                 <Button asChild size="sm" variant="outline">
                   <Link href="/profil/portfolio/edit">
@@ -213,119 +233,93 @@ export default async function PortfolioPage({
                   </Link>
                 </Button>
               )}
+              {(portfolio.cvData || portfolio.cvUrl) && (
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/portfolio/${portfolio.slug}/cv`}>
+                    <FileText className="h-3.5 w-3.5 mr-1" /> CV
+                  </Link>
+                </Button>
+              )}
+              {isOwner && !portfolio.cvData && !portfolio.cvUrl && (
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/profil/portfolio/cv/edit">
+                    <FileText className="h-3.5 w-3.5 mr-1" /> Créer CV
+                  </Link>
+                </Button>
+              )}
             </div>
           </div>
+        </div>
 
-          {/* Dans le bloc d'actions, remplace le div actuel des boutons par : */}
-<div className="flex flex-col sm:items-end gap-2 sm:pb-2">
-  <ShareMenu url={url} title={`${name} — Portfolio`} />
-  <div className="flex gap-2">
-    {isOwner && (
-      <Button asChild size="sm" variant="outline">
-        <Link href="/profil/portfolio/edit">
-          <Pencil className="h-3.5 w-3.5 mr-1" /> Modifier
-        </Link>
-      </Button>
-    )}
-    {/* ✨ NOUVEAU : lien CV */}
-    {(portfolio.cvData || portfolio.cvUrl) && (
-      <Button asChild size="sm" variant="outline">
-        <Link href={`/portfolio/${portfolio.slug}/cv`}>
-          <FileText className="h-3.5 w-3.5 mr-1" /> CV
-        </Link>
-      </Button>
-    )}
-    {isOwner && !portfolio.cvData && !portfolio.cvUrl && (
-      <Button asChild size="sm" variant="outline">
-        <Link href="/profil/portfolio/cv/edit">
-          <FileText className="h-3.5 w-3.5 mr-1" /> Créer CV
-        </Link>
-      </Button>
-    )}
-  </div>
-</div>
-
-          {/* Contact row */}
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-            {portfolio.location && (
-              <span className="flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5" /> {portfolio.location}
-              </span>
-            )}
-            {portfolio.contactEmail && (
-              <a
-                href={`mailto:${portfolio.contactEmail}`}
-                className="flex items-center gap-1 hover:text-primary"
-              >
-                <Mail className="h-3.5 w-3.5" /> Email
-              </a>
-            )}
-            {portfolio.phone && (
-              <a
-                href={`tel:${portfolio.phone}`}
-                className="flex items-center gap-1 hover:text-primary"
-              >
-                <Phone className="h-3.5 w-3.5" /> {portfolio.phone}
-              </a>
-            )}
-            {portfolio.website && (
-              <a
-                href={portfolio.website}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1 hover:text-primary"
-              >
-                <Globe className="h-3.5 w-3.5" /> Site
-              </a>
-            )}
-            {portfolio.github && (
-              <a
-                href={portfolio.github}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1 hover:text-primary"
-              >
-                <Github className="h-3.5 w-3.5" /> GitHub
-              </a>
-            )}
-            {portfolio.linkedin && (
-              <a
-                href={portfolio.linkedin}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1 hover:text-primary"
-              >
-                <Linkedin className="h-3.5 w-3.5" /> LinkedIn
-              </a>
-            )}
-            {portfolio.twitter && (
-              <a
-                href={portfolio.twitter}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1 hover:text-primary"
-              >
-                <Twitter className="h-3.5 w-3.5" /> Twitter
-              </a>
-            )}
-          </div>
-
-          <div className="mt-4 pt-4 border-t">
-            <RatingStars
-              portfolioId={portfolio.id}
-              average={portfolio.averageRating}
-              count={portfolio.ratingCount}
-              myRating={myRating}
-              canRate={!!userId && !isOwner}
-              isAuthenticated={!!userId}
-            />
-          </div>
+        {/* Contact row */}
+        <div className="mt-5 pt-4 border-t flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          {portfolio.location && (
+            <span className="flex items-center gap-1">
+              <MapPin className="h-3.5 w-3.5" /> {portfolio.location}
+            </span>
+          )}
+          {portfolio.contactEmail && (
+            <a
+              href={`mailto:${portfolio.contactEmail}`}
+              className="flex items-center gap-1 hover:text-primary"
+            >
+              <Mail className="h-3.5 w-3.5" /> Email
+            </a>
+          )}
+          {portfolio.phone && (
+            <a
+              href={`tel:${portfolio.phone}`}
+              className="flex items-center gap-1 hover:text-primary"
+            >
+              <Phone className="h-3.5 w-3.5" /> {portfolio.phone}
+            </a>
+          )}
+          {portfolio.website && (
+            <a
+              href={portfolio.website}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1 hover:text-primary"
+            >
+              <Globe className="h-3.5 w-3.5" /> Site
+            </a>
+          )}
+          {portfolio.github && (
+            <a
+              href={portfolio.github}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1 hover:text-primary"
+            >
+              <Github className="h-3.5 w-3.5" /> GitHub
+            </a>
+          )}
+          {portfolio.linkedin && (
+            <a
+              href={portfolio.linkedin}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1 hover:text-primary"
+            >
+              <Linkedin className="h-3.5 w-3.5" /> LinkedIn
+            </a>
+          )}
+          {portfolio.twitter && (
+            <a
+              href={portfolio.twitter}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1 hover:text-primary"
+            >
+              <Twitter className="h-3.5 w-3.5" /> Twitter
+            </a>
+          )}
         </div>
       </div>
 
-      {/* Bio */}
+      {/* 3. À propos dans un conteneur */}
       {portfolio.bio && (
-        <section className="space-y-2">
+        <section className="rounded-xl border bg-card p-6 space-y-2">
           <h2 className="text-xl font-semibold">À propos</h2>
           <p className="whitespace-pre-wrap text-sm leading-relaxed">
             {portfolio.bio}
@@ -347,7 +341,7 @@ export default async function PortfolioPage({
         </section>
       )}
 
-      {/* Oeuvres */}
+      {/* Oeuvres / Réalisations */}
       {portfolio.works.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-xl font-semibold">Réalisations</h2>

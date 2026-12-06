@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   X,
   Search,
@@ -178,7 +178,7 @@ export function SiteAgentPanel({
       />
       <div className="fixed bottom-4 right-4 z-50 w-[360px] max-w-[calc(100vw-2rem)] h-[560px] max-h-[calc(100vh-2rem)] rounded-2xl border bg-background shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between border-b px-3 py-2 shrink-0">
+        <div className="relative z-30 flex items-center justify-between border-b px-3 py-2 shrink-0 bg-background">
           <div className="flex items-center gap-2">
             <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center">
               <MessageCircle className="h-4 w-4 text-primary" />
@@ -192,7 +192,7 @@ export function SiteAgentPanel({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-0.5">
+          <div className="flex items-center gap-1">
             {aiEnabled && (
               <>
                 <button
@@ -210,11 +210,13 @@ export function SiteAgentPanel({
                 <button
                   type="button"
                   onClick={handleNewChat}
-                  className="rounded p-1.5 hover:bg-accent transition"
+                  disabled={starting}
+                  className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-[11px] font-medium hover:bg-accent transition disabled:opacity-50"
                   title="Nouvelle conversation"
-                  aria-label="Nouvelle conversation"
+                  aria-label="New Chat"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>New Chat</span>
                 </button>
               </>
             )}
@@ -450,6 +452,7 @@ function ChatTab({
   onMessageSent?: () => void;
 }) {
   const [input, setInput] = useState("");
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   const { messages, sendMessage, status, error, stop, regenerate } = useChat({
     transport: new DefaultChatTransport({
@@ -466,6 +469,10 @@ function ChatTab({
   });
 
   const isLoading = status === "streaming" || status === "submitted";
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, status]);
 
   function getTextContent(message: UIMessage): string {
     const parts = message.parts ?? [];
@@ -502,10 +509,10 @@ function ChatTab({
           <div className="space-y-3">
             <div className="rounded-lg bg-primary/5 border border-primary/20 p-3">
               <p className="text-xs">
-                Bonjour 👋 Je suis <span className="font-bold">Octavia IA</span> , votre assistante sur le site. Je
-                peux vous renseigner sur les étudiants, projets, articles,
-                portfolios, comité et contributions. Comment puis-je vous
-                aider ?
+                Bonjour 👋 Je suis <span className="font-bold">Octavia IA</span>{" "}
+                , votre assistante sur le site. Je peux vous renseigner sur les
+                étudiants, projets, articles, portfolios, comité et
+                contributions. Comment puis-je vous aider ?
               </p>
             </div>
             <p className="text-[10px] uppercase tracking-wide text-muted-foreground px-1">
@@ -583,6 +590,8 @@ function ChatTab({
             )}
           </div>
         )}
+
+        <div ref={bottomRef} />
       </div>
 
       <form

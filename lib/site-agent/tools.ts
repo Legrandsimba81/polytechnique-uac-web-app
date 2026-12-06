@@ -201,13 +201,24 @@ export function createTools(session: { userId?: string; role?: string }) {
         query: z.string().min(2).describe("Titre, tag ou mot-clé du projet"),
       }),
       execute: async ({ query }) => {
-        const variants = tagVariants(query);
+        const tokens = tokenizeQuery(query);
+        const terms = tokens.length > 0 ? tokens : [query.trim()];
+        const variants = Array.from(
+          new Set([query, ...terms].flatMap((t) => tagVariants(t)))
+        );
+
         const projects = await prisma.project.findMany({
           where: {
             status: "PUBLISHED",
             OR: [
-              { title: { contains: query, mode: "insensitive" } },
-              { excerpt: { contains: query, mode: "insensitive" } },
+              {
+                AND: terms.map((token) => ({
+                  OR: [
+                    { title: { contains: token, mode: "insensitive" } },
+                    { excerpt: { contains: token, mode: "insensitive" } },
+                  ],
+                })),
+              },
               ...(variants.length > 0 ? [{ tags: { hasSome: variants } }] : []),
             ],
           },
@@ -274,23 +285,35 @@ export function createTools(session: { userId?: string; role?: string }) {
     }),
 
     searchArticle: tool({
-      description: "Recherche un article du blog publié par titre ou extrait.",
+      description:
+        "Recherche un article du blog publié par titre, extrait ou contenu, et retourne son contenu pour répondre aux questions détaillées.",
       inputSchema: z.object({
-        query: z.string().min(2).describe("Titre ou mot-clé de l'article"),
+        query: z.string().min(2).describe("Titre, mot-clé ou sujet de l'article"),
       }),
       execute: async ({ query }) => {
-        const articles = await prisma.article.findMany({
+        const tokens = tokenizeQuery(query);
+        const terms = tokens.length > 0 ? tokens : [query.trim()];
+
+        const buildCondition = (token: string) => ({
+          OR: [
+            { title: { contains: token, mode: "insensitive" as const } },
+            { excerpt: { contains: token, mode: "insensitive" as const } },
+            { content: { contains: token, mode: "insensitive" as const } },
+          ],
+        });
+
+        // 1. Recherche stricte (tous les mots-clés présents)
+        let articles = await prisma.article.findMany({
           where: {
             status: "PUBLISHED",
-            OR: [
-              { title: { contains: query, mode: "insensitive" } },
-              { excerpt: { contains: query, mode: "insensitive" } },
-            ],
+            AND: terms.map(buildCondition),
           },
           select: {
             title: true,
             slug: true,
             excerpt: true,
+            content: true,
+            publishedAt: true,
             category: { select: { name: true } },
             author: { select: { name: true } },
           },
@@ -298,10 +321,33 @@ export function createTools(session: { userId?: string; role?: string }) {
           orderBy: { publishedAt: "desc" },
         });
 
+        // 2. Fallback souple (au moins un mot-clé présent) si aucun résultat strict
+        if (articles.length === 0 && terms.length > 1) {
+          articles = await prisma.article.findMany({
+            where: {
+              status: "PUBLISHED",
+              OR: terms.map(buildCondition),
+            },
+            select: {
+              title: true,
+              slug: true,
+              excerpt: true,
+              content: true,
+              publishedAt: true,
+              category: { select: { name: true } },
+              author: { select: { name: true } },
+            },
+            take: 5,
+            orderBy: { publishedAt: "desc" },
+          });
+        }
+
         return articles.map((a) => ({
           title: a.title,
           slug: a.slug,
           excerpt: a.excerpt,
+          content: a.content.slice(0, 4000),
+          publishedAt: a.publishedAt,
           category: a.category?.name ?? null,
           authorName: a.author.name,
           url: `/articles/${a.slug}`,
@@ -352,7 +398,7 @@ export function createTools(session: { userId?: string; role?: string }) {
 
     searchCommitteeMember: tool({
       description:
-        "Recherche un membre du comité par nom. Retourne son nom, son rôle, son ministère et l'année du mandat.",
+        "Recherche un membre du comité par nom. Retourne son nom, son rôle, son ministère, sa bio, l'année du mandat et le lien vers sa fiche.",
       inputSchema: z.object({
         name: z.string().min(2).describe("Nom du membre du comité"),
       }),
@@ -360,9 +406,11 @@ export function createTools(session: { userId?: string; role?: string }) {
         const members = await prisma.committeeMember.findMany({
           where: buildMultiWordFilter(name, ["fullName"]),
           select: {
+            id: true,
             fullName: true,
             role: true,
             roleLabel: true,
+            bio: true,
             committee: { select: { name: true, year: true, status: true } },
             ministry: { select: { name: true } },
           },
@@ -373,10 +421,12 @@ export function createTools(session: { userId?: string; role?: string }) {
         return members.map((m) => ({
           fullName: m.fullName,
           role: m.roleLabel ?? m.role,
+          bio: m.bio,
           ministry: m.ministry?.name ?? null,
           committeeName: m.committee.name,
           committeeYear: m.committee.year,
           committeeStatus: m.committee.status,
+          url: `/comite/${m.id}`,
         }));
       },
     }),

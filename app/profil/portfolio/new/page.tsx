@@ -50,9 +50,7 @@ export default async function PortfolioNewPage() {
     <div className="container py-12 max-w-2xl space-y-8">
       {/* Hero */}
       <div className="text-center space-y-4">
-        <div className="inline-flex items-center justify-center h-16 w-16 rounded-full bg-primary/10">
-          <Sparkles className="h-8 w-8 text-primary" />
-        </div>
+        
         <h1 className="text-3xl font-bold">Créez votre portfolio</h1>
         <p className="text-muted-foreground max-w-lg mx-auto">
           Votre vitrine personnelle pour mettre en avant vos projets, vos

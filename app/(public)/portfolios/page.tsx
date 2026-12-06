@@ -1,10 +1,10 @@
+// app/portfolio/page.tsx (ou le chemin de ta page portfolios)
 import Link from "next/link";
-import { Search, UserPlus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { PORTFOLIO_ROLES } from "@/lib/portfolio";
 import { PortfolioCard } from "@/components/portfolio/portfolio-card";
-import { Input } from "@/components/ui/input";
+import { PortfoliosSearchSection } from "@/components/portfolio/portfolios-search-section";
 import { Button } from "@/components/ui/button";
 
 export const metadata = {
@@ -14,9 +14,6 @@ export const metadata = {
 };
 export const dynamic = "force-dynamic";
 
-const BASE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-
 export default async function PortfoliosPage({
   searchParams,
 }: {
@@ -25,7 +22,7 @@ export default async function PortfoliosPage({
   const { q } = await searchParams;
   const session = await auth();
   const user = session?.user as any;
-  const canCreate = user && PORTFOLIO_ROLES.includes(user.role);
+  const canCreate = Boolean(user && PORTFOLIO_ROLES.includes(user.role));
 
   const where: any = { isPublic: true };
   if (q && q.trim()) {
@@ -54,71 +51,48 @@ export default async function PortfoliosPage({
   });
 
   return (
-    <div className="container py-12 space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold">Portfolios</h1>
-          <p className="text-muted-foreground mt-1">
-            Découvrez les étudiants de la faculté, classés par note de la
-            communauté.
+    <div className="container max-w-6xl mx-auto px-3 sm:px-6 py-8 sm:py-10 space-y-6 sm:space-y-8">
+      <PortfoliosSearchSection q={q} canCreate={canCreate} />
+
+      {portfolios.length === 0 ? (
+        <div className="rounded-xl border border-dashed bg-card/50 p-10 sm:p-12 text-center space-y-3">
+          <p className="text-base sm:text-lg font-semibold">
+            Aucun portfolio trouvé
           </p>
-        </div>
-        {canCreate && (
-          <Button asChild>
-            <Link href="/profil/portfolio/edit">
-              <UserPlus className="h-4 w-4 mr-1" /> Mon portfolio
-            </Link>
-          </Button>
-        )}
-      </div>
-
-      <form method="GET" className="flex gap-2">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            name="q"
-            defaultValue={q ?? ""}
-            placeholder="Rechercher par nom, skill..."
-            className="pl-9"
-          />
-        </div>
-        <Button type="submit">Rechercher</Button>
-      </form>
-
-      {portfolios.length === 0 && (
-        <div className="rounded-xl border p-12 text-center space-y-2">
-          <p className="text-lg font-medium">Aucun portfolio trouvé</p>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
             Essayez une autre recherche ou soyez le premier à créer le vôtre.
           </p>
           {canCreate && (
-            <Button asChild>
-              <Link href="/profil/portfolio/edit">Créer mon portfolio</Link>
-            </Button>
+            <div className="pt-2">
+              <Button asChild size="sm">
+                <Link href="/profil/portfolio/edit">Créer mon portfolio</Link>
+              </Button>
+            </div>
           )}
         </div>
+      ) : (
+        /* Grille : 2 colonnes sur mobile (grid-cols-2), 3 colonnes sur grand écran (lg:grid-cols-3) */
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
+          {portfolios.map((p) => (
+            <PortfolioCard
+              key={p.id}
+              portfolio={{
+                slug: p.slug,
+                headline: p.headline,
+                avatar: p.avatar,
+                coverImage: p.coverImage,
+                averageRating: p.averageRating,
+                ratingCount: p.ratingCount,
+                viewCount: p.viewCount,
+                skills: p.skills,
+                userName: p.user.name,
+                userImage: p.user.image,
+                _count: p._count,
+              }}
+            />
+          ))}
+        </div>
       )}
-
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {portfolios.map((p) => (
-          <PortfolioCard
-            key={p.id}
-            portfolio={{
-              slug: p.slug,
-              headline: p.headline,
-              avatar: p.avatar,
-              coverImage: p.coverImage,
-              averageRating: p.averageRating,
-              ratingCount: p.ratingCount,
-              viewCount: p.viewCount,
-              skills: p.skills,
-              userName: p.user.name,
-              userImage: p.user.image,
-              _count: p._count,
-            }}
-          />
-        ))}
-      </div>
     </div>
   );
 }

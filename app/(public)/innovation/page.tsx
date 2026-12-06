@@ -40,8 +40,6 @@ export default async function InnovationPage({
   }
 
   // ─── Tri multi-niveaux ─────────────────────────────
-  // "recent" : date d'abord, puis likes en tiebreak
-  // Défaut / "popular" : likes → commentaires → vues → date
   const orderBy: Prisma.ProjectOrderByWithRelationInput[] =
     sort === "recent"
       ? [
@@ -65,11 +63,11 @@ export default async function InnovationPage({
   });
 
   return (
-    <div className="container py-12 space-y-8">
+    <div className="container max-w-6xl mx-auto px-3 sm:px-6 py-8 sm:py-12 space-y-6 sm:space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold">Innovation</h1>
-          <p className="text-muted-foreground mt-1">
+          <h1 className="text-2xl sm:text-3xl font-bold">Innovation</h1>
+          <p className="text-sm sm:text-base text-muted-foreground mt-1">
             Découvrez les projets des étudiants de la Faculté de Polytechnique
           </p>
         </div>
@@ -82,7 +80,7 @@ export default async function InnovationPage({
             </Link>
           </Button>
           {canPublishProject && (
-            <Button asChild>
+            <Button asChild size="sm">
               <Link href="/profil/projets/new">
                 <Plus className="h-4 w-4 mr-1" />
                 Publier un projet
@@ -96,36 +94,37 @@ export default async function InnovationPage({
         initialQ={q ?? ""}
         initialDept={dept ?? "ALL"}
         initialType={type ?? "ALL"}
-        initialSort={sort ?? "popular"}   // ← défaut = populaire
+        initialSort={sort ?? "popular"}
       />
 
-      {projects.length === 0 && (
-        <div className="rounded-xl border p-12 text-center space-y-2">
-          <p className="text-lg font-medium">Aucun projet trouvé</p>
-          <p className="text-sm text-muted-foreground">
+      {projects.length === 0 ? (
+        <div className="rounded-xl border border-dashed bg-card/50 p-10 sm:p-12 text-center space-y-2">
+          <p className="text-base sm:text-lg font-medium">Aucun projet trouvé</p>
+          <p className="text-xs sm:text-sm text-muted-foreground">
             Essayez un autre département ou modifiez votre recherche.
           </p>
         </div>
+      ) : (
+        /* 2 colonnes sur mobile (grid-cols-2), 3 colonnes sur grand écran (lg:grid-cols-3) */
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
+          {projects.map((p) => (
+            <ProjectCard
+              key={p.id}
+              project={{
+                slug: p.slug,
+                title: p.title,
+                excerpt: p.excerpt,
+                coverImage: p.coverImage,
+                department: p.department,
+                projectType: p.projectType,
+                authorName: p.author.name ?? "Étudiant",
+                _count: p._count,
+                viewCount: p.viewCount,
+              }}
+            />
+          ))}
+        </div>
       )}
-
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {projects.map((p) => (
-          <ProjectCard
-            key={p.id}
-            project={{
-              slug: p.slug,
-              title: p.title,
-              excerpt: p.excerpt,
-              coverImage: p.coverImage,
-              department: p.department,
-              projectType: p.projectType,
-              authorName: p.author.name ?? "Étudiant",
-              _count: p._count,
-              viewCount: p.viewCount,
-            }}
-          />
-        ))}
-      </div>
     </div>
   );
 }

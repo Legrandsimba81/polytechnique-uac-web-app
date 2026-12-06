@@ -284,9 +284,6 @@ export default async function UserProfilePage() {
           {!portfolio ? (
             // ── ÉTAT VIDE : CTA de création ──
             <div className="rounded-2xl border-2 border-dashed bg-card/40 p-8 text-center space-y-4">
-              <div className="inline-flex items-center justify-center h-14 w-14 rounded-full bg-primary/10">
-                <Sparkles className="h-7 w-7 text-primary" />
-              </div>
               <div className="space-y-1.5">
                 <h3 className="text-lg font-semibold">
                   Créez votre portfolio étudiant

@@ -1109,3 +1109,26 @@ export async function importStudentsCSV(
     total: dataRows.length,
   };
 }
+
+export async function updatePromotion(formData: FormData) {
+  await requireRole(ADMIN_ROLES);
+
+  const id = String(formData.get("id") || "").trim();
+  const name = String(formData.get("name") || "").trim();
+
+  if (!id) throw new Error("Identifiant de promotion manquant.");
+  if (name.length < 2) {
+    throw new Error("Le nom doit contenir au moins 2 caractères.");
+  }
+
+  const promotion = await prisma.promotion.findUnique({ where: { id } });
+  if (!promotion) throw new Error("Promotion introuvable.");
+
+  await prisma.promotion.update({
+    where: { id },
+    data: { name },
+  });
+
+  revalidatePath("/admin/finance/promotions");
+  revalidatePath(`/admin/finance/promotions/${id}`);
+}
