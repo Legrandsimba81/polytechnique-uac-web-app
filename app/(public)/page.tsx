@@ -233,7 +233,7 @@ export default async function HomePage() {
           </div>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-2 space-y-6 lg:space-y-0">
           {/* Latest Article */}
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1">

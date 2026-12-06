@@ -4,16 +4,26 @@ import { useRef, useState } from "react";
 import { Box, Loader2, Trash2, Upload, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MODEL_3D_MAX_SIZE_MB } from "@/lib/innovations";
+import { CLOUDINARY_ROOT_FOLDER } from "@/lib/cloudinary-constants";
 import { compressGlb, formatBytes } from "@/lib/model3d/compress";
 
 type CurrentModel = { url: string; publicId: string; format: "glb" | "gltf" };
 
+function resolveModelFolder(sub?: string): string {
+  const base = sub?.trim() || "projects/models";
+  return base.startsWith(`${CLOUDINARY_ROOT_FOLDER}/`)
+    ? base
+    : `${CLOUDINARY_ROOT_FOLDER}/${base}`;
+}
+
 export function Model3DUploader({
   name,
   defaultValue,
+  folder = "projects/models",
 }: {
   name: string;
   defaultValue?: CurrentModel;
+  folder?: string;
 }) {
   const [current, setCurrent] = useState<CurrentModel | null>(defaultValue ?? null);
   const [uploading, setUploading] = useState(false);
@@ -41,7 +51,7 @@ export function Model3DUploader({
     const originalSize = file.size;
     const originalExt = ext;
 
-    // Compression si > 5MB
+    // Compression si > 5MB (uniquement pour .glb)
     if (file.size > 5 * 1024 * 1024 && ext === "glb") {
       setCompressing(true);
       try {
@@ -59,43 +69,43 @@ export function Model3DUploader({
 
     setUploading(true);
     try {
-      // 1. Signature
+      // ✅ Une SEULE source de vérité pour le dossier, réutilisée partout
+      const finalFolder = resolveModelFolder(folder);
+
+      // 1. Signature sur le dossier FINAL
       const signRes = await fetch("/api/cloudinary/sign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ folder: "projects/models" }),
+        body: JSON.stringify({ folder: finalFolder }),
       });
       const signData = await signRes.json().catch(() => ({}));
 
       if (!signRes.ok) {
         throw new Error(
-          signData?.error ??
-            `Signature indisponible (${signRes.status}).`
+          signData?.error ?? `Signature indisponible (${signRes.status}).`
         );
       }
 
       const { signature, timestamp, cloudName, apiKey } = signData;
 
-      if (!cloudName || !apiKey || !signature) {
+      if (!cloudName || !apiKey || !signature || !timestamp) {
         console.error("[model3d] sign response incomplete:", signData);
         throw new Error("Signature Cloudinary incomplète.");
       }
 
-      // 2. Upload raw
+      // 2. Upload raw avec EXACTEMENT le même folder que celui signé
       const fd = new FormData();
-      // ⚠️ On conserve le nom et l'extension originale
       fd.append("file", blobToUpload, file.name);
       fd.append("api_key", apiKey);
       fd.append("timestamp", String(timestamp));
       fd.append("signature", signature);
-      fd.append("folder", "projects/models");
+      fd.append("folder", finalFolder);
 
       const upRes = await fetch(
         `https://api.cloudinary.com/v1_1/${cloudName}/raw/upload`,
         { method: "POST", body: fd }
       );
 
-      // ⚠️ EXPOSE la vraie erreur Cloudinary
       if (!upRes.ok) {
         const errorData = await upRes.json().catch(() => null);
         console.error("[model3d] cloudinary raw upload failed:", {
@@ -127,6 +137,7 @@ export function Model3DUploader({
   function clear() {
     setCurrent(null);
     setCompressionInfo(null);
+    setError(null);
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -136,6 +147,7 @@ export function Model3DUploader({
         type="hidden"
         name={name}
         value={current ? JSON.stringify(current) : ""}
+        readOnly
       />
 
       {current ? (

@@ -7,8 +7,53 @@ export type CompressionResult = {
   success: boolean;
 };
 
+async function resizeImageBytesToWebp(
+  bytes: Uint8Array,
+  maxSize = 1024,
+  quality = 0.8
+): Promise<{ bytes: Uint8Array; mimeType: string } | null> {
+  if (typeof document === "undefined") return null;
+
+  const safeInput = new Uint8Array(bytes);
+  const blob = new Blob([safeInput]);
+  const bitmap = await createImageBitmap(blob);
+
+  const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
+  const targetW = Math.max(1, Math.round(bitmap.width * scale));
+  const targetH = Math.max(1, Math.round(bitmap.height * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = targetW;
+  canvas.height = targetH;
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    return null;
+  }
+
+  ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+  bitmap.close();
+
+  const webpBlob: Blob | null = await new Promise((resolve) =>
+    canvas.toBlob((b) => resolve(b), "image/webp", quality)
+  );
+
+  if (!webpBlob) return null;
+
+  const buffer = await webpBlob.arrayBuffer();
+  return {
+    bytes: new Uint8Array(buffer),
+    mimeType: "image/webp",
+  };
+}
+
 export async function compressGlb(file: File): Promise<CompressionResult> {
-  const fallback: CompressionResult = { blob: file, savedBytes: 0, success: false };
+  const fallback: CompressionResult = {
+    blob: file,
+    savedBytes: 0,
+    success: false,
+  };
 
   try {
     const { WebIO } = await import("@gltf-transform/core");
@@ -20,12 +65,32 @@ export async function compressGlb(file: File): Promise<CompressionResult> {
 
     await doc.transform(dedup(), prune(), resample());
 
+    // Compresser et limiter les textures à 1024px max en WebP
+    for (const texture of doc.getRoot().listTextures()) {
+      const img = texture.getImage();
+      if (!img) continue;
+
+      const resized = await resizeImageBytesToWebp(img, 1024, 0.8);
+      if (resized && resized.bytes.byteLength < img.byteLength) {
+        texture.setImage(resized.bytes);
+        texture.setMimeType(resized.mimeType);
+      }
+    }
+
+    await doc.transform(dedup(), prune());
+
     const out = await io.writeBinary(doc);
-    const blob = new Blob([out], { type: "model/gltf-binary" });
+    const safeOut = new Uint8Array(out);
+    const blob = new Blob([safeOut], { type: "model/gltf-binary" });
+
+    // Ne garder la version compressée que si elle est réellement plus légère
+    if (blob.size >= file.size) {
+      return fallback;
+    }
 
     return {
       blob,
-      savedBytes: Math.max(0, file.size - blob.size),
+      savedBytes: file.size - blob.size,
       success: true,
     };
   } catch (err) {
