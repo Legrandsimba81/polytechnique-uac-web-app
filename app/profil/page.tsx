@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { PORTFOLIO_ROLES } from "@/lib/portfolio";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { deleteOwnProject } from "@/app/profil/projets/actions";
+import { DeleteProjectButton } from "./delete-project-button";
 import {
   Card,
   CardContent,
@@ -25,7 +27,6 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
-  Sparkles,
   Star,
   UserCircle,
   Wallet,
@@ -453,7 +454,7 @@ export default async function UserProfilePage() {
                       {p._count.comments} commentaires
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <Badge
                       variant={
                         p.status === "PUBLISHED" ? "default" : "secondary"
@@ -473,6 +474,11 @@ export default async function UserProfilePage() {
                         </Link>
                       </Button>
                     )}
+                    <DeleteProjectButton
+                      projectId={p.id}
+                      projectTitle={p.title}
+                      onDelete={deleteOwnProject}
+                    />
                   </div>
                 </div>
               );

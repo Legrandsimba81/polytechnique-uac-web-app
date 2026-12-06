@@ -434,10 +434,7 @@ export async function deleteOwnProject(id: string) {
     ...project.images.map((i) => i.url),
   ].filter(Boolean) as string[];
 
-  // On utilise directement le publicId stocké pour la 3D
-const model3dPublicIdToDelete = project.model3dPublicId;
-
-await prisma.project.delete({ where: { id } });
+  const model3dPublicIdToDelete = project.model3dPublicId;
 
   await prisma.project.delete({ where: { id } });
 
@@ -448,8 +445,8 @@ await prisma.project.delete({ where: { id } });
       if (publicId) await destroyCloudinaryAsset(publicId);
     }
     if (model3dPublicIdToDelete) {
-    await destroyCloudinaryAsset(model3dPublicIdToDelete);
-  }
+      await destroyCloudinaryAsset(model3dPublicIdToDelete);
+    }
   });
 
   revalidatePath("/innovation");
